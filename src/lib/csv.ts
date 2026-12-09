@@ -193,7 +193,7 @@ export async function exportBackup() {
     db.workouts.toArray(),
     db.routines.toArray(),
     db.folders.toArray(),
-    db.exercises.toArray(),
+    db.exercises.filter((e) => !!e.custom).toArray(),
     db.measurements.toArray(),
   ]);
   return JSON.stringify({ app: 'ironwood', version: 1, exportedAt: new Date().toISOString(), workouts, routines, folders, exercises, measurements });
@@ -202,12 +202,17 @@ export async function exportBackup() {
 export async function importBackup(text: string) {
   const data = JSON.parse(text);
   if (data.app !== 'ironwood') throw new Error("That isn't an Ironwood backup file.");
+  // Drop sync bookkeeping so restored rows count as new local changes and get uploaded.
+  const clean = <T,>(rows: T[] | undefined) => (rows ?? []).map((r) => {
+    const { dirty: _d, syncedAt: _s, ...rest } = r as Record<string, unknown>;
+    return rest as T;
+  });
   await db.transaction('rw', [db.workouts, db.routines, db.folders, db.exercises, db.measurements], async () => {
-    await db.workouts.bulkPut(data.workouts ?? []);
-    await db.routines.bulkPut(data.routines ?? []);
-    await db.folders.bulkPut(data.folders ?? []);
-    await db.exercises.bulkPut(data.exercises ?? []);
-    await db.measurements.bulkPut(data.measurements ?? []);
+    await db.workouts.bulkPut(clean(data.workouts));
+    await db.routines.bulkPut(clean(data.routines));
+    await db.folders.bulkPut(clean(data.folders));
+    await db.exercises.bulkPut(clean<Exercise>(data.exercises).filter((e) => e.custom));
+    await db.measurements.bulkPut(clean(data.measurements));
   });
   return (data.workouts ?? []).length as number;
 }

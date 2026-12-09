@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { MiniWorkoutBar, RestBar, RestWatcher, TabBar } from './components/Chrome';
 import { GlobalUI } from './components/ui';
+import { Account } from './pages/Account';
 import { ActiveWorkout } from './pages/ActiveWorkout';
 import { Calendar } from './pages/Calendar';
 import { EditWorkout } from './pages/EditWorkout';
@@ -66,6 +67,7 @@ export function App() {
         <Route path="/profile/calendar" element={<Calendar />} />
         <Route path="/profile/measures" element={<Measurements />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/account" element={<Account />} />
         <Route path="/settings/health" element={<HealthSetup />} />
         <Route path="*" element={<Home />} />
       </Routes>

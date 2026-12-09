@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Nav, NumInput, Toggle } from '../components/ui';
-import { db } from '../db';
+import { db, isUuid, uid } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { syncWorkoutToHealth } from '../lib/health';
 import { useExerciseMap } from '../lib/hooks';
@@ -39,13 +39,17 @@ export function SaveWorkout() {
   const save = async () => {
     const dur = Math.max(1, minutes ?? 1) * 60000;
     const w: Workout = {
-      id: workout.id,
+      id: isUuid(workout.id) ? workout.id : uid(),
       name: name.trim() || 'Workout',
       notes: notes.trim(),
       start,
       end: start + dur,
-      routineId: workout.routineId,
-      exercises: exercises.map((we) => ({ ...we, sets: we.sets.map(({ target: _t, ...s }) => s) })),
+      routineId: workout.routineId && isUuid(workout.routineId) ? workout.routineId : null,
+      exercises: exercises.map((we) => ({
+        ...we,
+        id: isUuid(we.id) ? we.id : uid(),
+        sets: we.sets.map(({ target: _t, ...s }) => ({ ...s, id: isUuid(s.id) ? s.id : uid() })),
+      })),
       exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
     };
     await db.workouts.put(w);

@@ -8,6 +8,7 @@ import { download, exportBackup, importBackup, importWorkoutsCSV, workoutsToCSV 
 import { fmtRest } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { useSettings, type Theme } from '../store/settings';
+import { cloudEnabled, saveDisplayName, useSync } from '../lib/sync';
 import { useState } from 'react';
 
 export function Settings() {
@@ -17,6 +18,7 @@ export function Settings() {
   const csvRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
+  const session = useSync((x) => x.session);
 
   const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'theme') =>
     actionSheet(
@@ -50,13 +52,20 @@ export function Settings() {
     <div className="page no-tabs">
       <Nav back title="Settings" />
 
+      {cloudEnabled && (
+        <>
+          <div className="group-label">Account</div>
+          <div className="list">{row(session ? session.user.email ?? 'Account' : 'Sign In', session ? '' : 'Back up & sync', () => nav('/account'), 'user')}</div>
+        </>
+      )}
+
       <div className="group-label">Profile</div>
       <div className="list">
         <label className="list-row">
           <div className="grow t" style={{ fontSize: 16 }}>
             Name
           </div>
-          <input value={s.name} onChange={(e) => s.set({ name: e.target.value })} placeholder="Your name" style={{ border: 0, background: 'none', textAlign: 'right', outline: 'none', fontSize: 16, color: 'var(--text-2)' }} />
+          <input value={s.name} onChange={(e) => s.set({ name: e.target.value })} onBlur={(e) => saveDisplayName(e.target.value)} placeholder="Your name" style={{ border: 0, background: 'none', textAlign: 'right', outline: 'none', fontSize: 16, color: 'var(--text-2)' }} />
         </label>
       </div>
 
@@ -101,12 +110,19 @@ export function Settings() {
         <button
           className="list-row red"
           onClick={async () => {
-            const r = await ask('Delete all data?', 'Workouts, routines, custom exercises and measurements will be erased from this device.', [
+            const r = await ask(
+              'Delete all data?',
+              session
+                ? 'Workouts, routines, custom exercises and measurements will be erased from this device and from your Ironwood account.'
+                : 'Workouts, routines, custom exercises and measurements will be erased from this device.',
+              [
               { label: 'Delete Everything', kind: 'danger', value: 'y' },
               { label: 'Cancel', kind: 'secondary', value: 'n' },
             ]);
             if (r !== 'y') return;
-            await Promise.all([db.workouts.clear(), db.routines.clear(), db.folders.clear(), db.exercises.clear(), db.measurements.clear()]);
+            // Row-by-row deletes (not clear()) so the deletions sync to the account too.
+            for (const t of [db.workouts, db.routines, db.folders, db.measurements]) await t.bulkDelete(await t.toCollection().primaryKeys());
+            await db.exercises.bulkDelete(await db.exercises.filter((e) => !!e.custom).primaryKeys());
             toast('All data deleted');
           }}
         >

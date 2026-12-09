@@ -17,11 +17,14 @@ export function useWorkoutsLoaded() {
 }
 
 export function useExercises(): Exercise[] {
-  const custom = useLiveQuery(() => db.exercises.toArray(), []);
+  const stored = useLiveQuery(() => db.exercises.toArray(), []);
   return useMemo(() => {
-    const all = [...BUILTIN_EXERCISES, ...(custom ?? [])];
-    return all.sort((a, b) => a.name.localeCompare(b.name));
-  }, [custom]);
+    // Bundled library first so the app works offline before the first sync; rows
+    // from the database (custom ones, and server copies of built-ins) override by id.
+    const byId = new Map(BUILTIN_EXERCISES.map((e) => [e.id, e]));
+    for (const e of stored ?? []) byId.set(e.id, e);
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [stored]);
 }
 
 export function useExerciseMap(): Map<string, Exercise> {

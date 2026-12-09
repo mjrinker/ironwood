@@ -1,0 +1,182 @@
+// Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
+import type { Exercise, Folder, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
+
+const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
+const ms = (s: string | null | undefined) => (s ? Date.parse(s) : undefined);
+const num = (v: unknown) => (v == null ? undefined : Number(v));
+
+/* ---------------- to server ---------------- */
+
+function setOut(s: WSet) {
+  return {
+    id: s.id,
+    type: s.type,
+    weight_kg: s.weight ?? null,
+    reps: s.reps ?? null,
+    distance_km: s.distance ?? null,
+    duration_seconds: s.duration != null ? Math.round(s.duration) : null,
+    rpe: s.rpe ?? null,
+  };
+}
+
+function exercisesOut(list: WorkoutExercise[]) {
+  return list.map((we) => ({
+    id: we.id,
+    exercise_id: we.exerciseId,
+    notes: we.notes ?? '',
+    rest_seconds: we.restSec ?? 0,
+    superset_id: we.supersetId ?? null,
+    sets: we.sets.map(setOut),
+  }));
+}
+
+export function workoutOut(w: Workout, deletedAt?: number) {
+  return {
+    id: w.id,
+    name: w.name,
+    notes: w.notes ?? '',
+    started_at: iso(w.start),
+    ended_at: iso(w.end),
+    routine_id: w.routineId ?? null,
+    health_synced_at: iso(w.healthSyncedAt),
+    deleted_at: iso(deletedAt),
+    exercises: exercisesOut(w.exercises),
+  };
+}
+
+export function routineOut(r: Routine, deletedAt?: number) {
+  return {
+    id: r.id,
+    name: r.name,
+    notes: r.notes ?? '',
+    folder_id: r.folderId ?? null,
+    position: r.order ?? 0,
+    deleted_at: iso(deletedAt),
+    exercises: exercisesOut(r.exercises),
+  };
+}
+
+export function folderOut(f: Folder, deletedAt?: number) {
+  return { id: f.id, name: f.name, position: f.order ?? 0, collapsed: !!f.collapsed, deleted_at: iso(deletedAt) };
+}
+
+export function exerciseOut(e: Exercise, deletedAt?: number) {
+  return {
+    id: e.id,
+    name: e.name,
+    type: e.type,
+    equipment: e.equipment,
+    primary_muscle: e.primary,
+    secondary_muscles: e.secondary,
+    deleted_at: iso(deletedAt),
+  };
+}
+
+export const MEASURE_COLUMN: Record<MeasureKey, string> = {
+  weight: 'weight_kg',
+  bodyFat: 'body_fat_pct',
+  neck: 'neck_cm',
+  shoulders: 'shoulders_cm',
+  chest: 'chest_cm',
+  leftBicep: 'left_bicep_cm',
+  rightBicep: 'right_bicep_cm',
+  leftForearm: 'left_forearm_cm',
+  rightForearm: 'right_forearm_cm',
+  abdomen: 'abdomen_cm',
+  waist: 'waist_cm',
+  hips: 'hips_cm',
+  leftThigh: 'left_thigh_cm',
+  rightThigh: 'right_thigh_cm',
+  leftCalf: 'left_calf_cm',
+  rightCalf: 'right_calf_cm',
+};
+
+export function measurementOut(m: Measurement, deletedAt?: number) {
+  const out: Record<string, unknown> = { id: m.id, measured_at: iso(m.date), deleted_at: iso(deletedAt) };
+  for (const [k, col] of Object.entries(MEASURE_COLUMN)) out[col] = m.values[k as MeasureKey] ?? null;
+  return out;
+}
+
+/* ---------------- from server ---------------- */
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+function setsIn(rows: Row[] | undefined, done: boolean): WSet[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((s) => ({
+      id: s.id,
+      type: s.type,
+      weight: num(s.weight_kg),
+      reps: num(s.reps),
+      distance: num(s.distance_km),
+      duration: num(s.duration_seconds),
+      rpe: num(s.rpe),
+      done,
+    }));
+}
+
+function exercisesIn(rows: Row[] | undefined, setsKey: string, done: boolean): WorkoutExercise[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((e) => ({
+      id: e.id,
+      exerciseId: e.exercise_id,
+      notes: e.notes ?? '',
+      restSec: e.rest_seconds ?? 0,
+      supersetId: e.superset_id ?? null,
+      sets: setsIn(e[setsKey], done),
+    }));
+}
+
+export function workoutIn(r: Row): Workout {
+  const exercises = exercisesIn(r.workout_exercises, 'workout_sets', true);
+  return {
+    id: r.id,
+    name: r.name,
+    notes: r.notes ?? '',
+    start: ms(r.started_at)!,
+    end: ms(r.ended_at)!,
+    routineId: r.routine_id ?? null,
+    healthSyncedAt: ms(r.health_synced_at),
+    exercises,
+    exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
+  };
+}
+
+export function routineIn(r: Row): Routine {
+  return {
+    id: r.id,
+    name: r.name,
+    notes: r.notes ?? '',
+    folderId: r.folder_id ?? null,
+    order: r.position ?? 0,
+    exercises: exercisesIn(r.routine_exercises, 'routine_sets', false),
+    createdAt: ms(r.created_at)!,
+    updatedAt: ms(r.updated_at)!,
+  };
+}
+
+export function folderIn(r: Row): Folder {
+  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed };
+}
+
+export function exerciseIn(r: Row): Exercise {
+  return {
+    id: r.id,
+    name: r.name,
+    type: r.type,
+    equipment: r.equipment,
+    primary: r.primary_muscle,
+    secondary: r.secondary_muscles ?? [],
+    custom: r.owner_id != null,
+  };
+}
+
+export function measurementIn(r: Row): Measurement {
+  const values: Measurement['values'] = {};
+  for (const [k, col] of Object.entries(MEASURE_COLUMN)) if (r[col] != null) values[k as MeasureKey] = Number(r[col]);
+  return { id: r.id, date: ms(r.measured_at)!, values };
+}

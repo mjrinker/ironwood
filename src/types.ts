@@ -50,6 +50,9 @@ export interface Exercise {
   primary: Muscle;
   secondary: Muscle[];
   custom?: boolean;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
 
 export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
@@ -87,6 +90,9 @@ export interface Workout {
   exercises: WorkoutExercise[];
   exerciseIds: string[];
   healthSyncedAt?: number;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
 
 export interface Routine {
@@ -98,6 +104,9 @@ export interface Routine {
   exercises: WorkoutExercise[];
   createdAt: number;
   updatedAt: number;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
 
 export interface Folder {
@@ -105,6 +114,9 @@ export interface Folder {
   name: string;
   order: number;
   collapsed?: boolean;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
 
 export type MeasureKey =
@@ -129,4 +141,7 @@ export interface Measurement {
   id: string;
   date: number;
   values: Partial<Record<MeasureKey, number>>;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
