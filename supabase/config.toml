@@ -1,0 +1,6 @@
+# Read by the Supabase GitHub integration. On a deploy to production it only
+# applies new files in migrations/; auth, API and other settings here are ignored.
+project_id = "ironwood"
+
+[db]
+major_version = 17
