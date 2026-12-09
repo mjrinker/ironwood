@@ -1,98 +1,10 @@
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
-import { BuilderSheet, DocsSheet } from '../components/ApiBuilder';
+import { BuilderSheet, DocsSheet, type BuilderNotice } from '../components/ApiBuilder';
+import { EXAMPLES } from '../lib/apiExamples';
 import { Nav, toast } from '../components/ui';
-import { emptyBuilder, ENDPOINT, generate, loadSchema, mergeVariables, type Built, type BuilderState, type Schema } from '../lib/gqlschema';
+import { dropVariables, emptyBuilder, ENDPOINT, generate, loadSchema, type Built, type BuilderState, type Schema } from '../lib/gqlschema';
 import { supabase } from '../lib/supabase';
-
-const weekAgo = () => new Date(Date.now() - 7 * 86400000).toISOString();
-
-export const EXAMPLES: { name: string; query: string; variables?: () => string; writes?: boolean }[] = [
-  {
-    name: 'Recent workouts',
-    query: `query RecentWorkouts {
-  workouts(pageSize: 5) {
-    totalCount
-    items {
-      title
-      startTime
-      durationSeconds
-      volumeKg
-      exercises {
-        exercise { title }
-        sets { type weightKg reps }
-      }
-    }
-  }
-}`,
-  },
-  {
-    name: 'Profile',
-    query: `query Profile {
-  me { name createdAt }
-  workoutCount
-}`,
-  },
-  {
-    name: 'Routines',
-    query: `query Routines {
-  routines(pageSize: 20) {
-    items {
-      title
-      folder { title }
-      exercises {
-        exercise { title }
-        sets { weightKg reps }
-      }
-    }
-  }
-}`,
-  },
-  {
-    name: 'Exercises',
-    query: `query Exercises {
-  exercises(pageSize: 20) {
-    totalCount
-    items { id title equipment primaryMuscleGroup isCustom }
-  }
-}`,
-  },
-  {
-    name: 'Measurements',
-    query: `query Measurements {
-  bodyMeasurements(pageSize: 10) {
-    items { date weightKg bodyFatPercent waistCm }
-  }
-}`,
-  },
-  {
-    name: 'Changes this week',
-    query: `query Changes($since: DateTime!) {
-  workoutEvents(since: $since, pageSize: 20) {
-    totalCount
-    items {
-      type
-      id
-      deletedAt
-      workout { title updatedAt }
-    }
-  }
-}`,
-    variables: () => JSON.stringify({ since: weekAgo() }, null, 2),
-  },
-  {
-    name: 'Log body weight',
-    writes: true,
-    query: `mutation LogWeight($kg: Float!) {
-  createBodyMeasurement(input: { weightKg: $kg }) {
-    id
-    date
-    weightKg
-  }
-}`,
-    variables: () => JSON.stringify({ kg: 80 }, null, 2),
-  },
-];
 
 interface Result {
   status: number;
@@ -114,15 +26,35 @@ export function ApiExplorer() {
   // What the builder last wrote, to tell when the text was changed some other way.
   const [built, setBuilt] = useState<Built | null>(null);
 
+  const [notice, setNotice] = useState<BuilderNotice>(null);
+  // Variables read into the builder's inputs; dropped from the Variables box once the query is rewritten.
+  const [inlined, setInlined] = useState<string[]>([]);
+
   const open = async (which: 'builder' | 'docs') => {
-    setSheet(which);
-    if (!schema)
+    let sc = schema;
+    if (!sc)
       try {
-        setSchema(await loadSchema());
+        sc = await loadSchema();
+        setSchema(sc);
       } catch (e) {
-        setSheet(null);
-        toast((e as Error).message);
+        return toast((e as Error).message);
       }
+    if (which === 'builder') {
+      setNotice(null);
+      setInlined([]);
+      // Text the builder didn't write: read it back into checkboxes and inputs.
+      if (query.trim() && query !== built?.text) {
+        const { readQuery } = await import('../lib/gqlparse');
+        const r = readQuery(sc, query, variables);
+        if ('error' in r) setNotice({ error: r.error });
+        else {
+          setBuilder((b) => ({ ...b, op: r.state.op, name: r.state.name, [r.state.op]: r.state.sels }));
+          setNotice({ lost: r.lost, inlined: r.inlined });
+          setInlined(r.inlined);
+        }
+      }
+    }
+    setSheet(which);
   };
 
   const onBuild = (next: BuilderState) => {
@@ -130,8 +62,9 @@ export function ApiExplorer() {
     const b = generate(schema, next);
     setBuilder(next);
     setQuery(b.text);
-    setVariables((v) => mergeVariables(v, b, Object.keys(built?.vars ?? {})));
-    if (Object.keys(b.vars).length) setShowVars(true);
+    if (inlined.length) setVariables((v) => dropVariables(v, inlined));
+    setInlined([]);
+    setNotice(null);
     setBuilt(b);
     setPick(-1);
     setResult(null);
@@ -300,7 +233,7 @@ export function ApiExplorer() {
           schema={schema}
           state={builder}
           onChange={onBuild}
-          handEdited={!!query.trim() && !fromBuilder}
+          notice={notice}
         />
       )}
       <DocsSheet open={sheet === 'docs'} onClose={() => setSheet(null)} schema={schema} />

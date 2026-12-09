@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useExerciseMap } from '../lib/hooks';
 import {
-  defaultSelection, ENDPOINT, isComplexInput, isRequired, kindOf, listItem, named, show, updateAt,
+  defaultSelection, ENDPOINT, isRequired, kindOf, listItem, named, show, updateAt,
   type ArgValue, type BuilderState, type Field, type InputValue, type Schema, type TypeRef,
 } from '../lib/gqlschema';
+import { ExercisePicker } from './ExercisePicker';
 import { Icon } from './Icon';
 import { Seg, Sheet } from './ui';
 
@@ -14,15 +17,15 @@ export function BuilderSheet({
   schema,
   state,
   onChange,
-  handEdited,
+  notice,
 }: {
   open: boolean;
   onClose: () => void;
   schema: Schema;
   state: BuilderState;
   onChange: (next: BuilderState) => void;
-  /** The query box holds text the builder didn't make; changing anything here replaces it. */
-  handEdited: boolean;
+  /** What happened when the query box's text was read into the builder. */
+  notice: BuilderNotice;
 }) {
   const [path, setPath] = useState<string[]>([]);
   useEffect(() => setPath([]), [state.op]);
@@ -65,10 +68,10 @@ export function BuilderSheet({
             ['query', 'Query'],
             ['mutation', 'Mutation'],
           ]}
-          onChange={(op) => onChange({ ...state, op })}
+          onChange={(op) => onChange({ ...state, op, name: undefined })}
         />
       </div>
-      {handEdited && <p className="bld-note">The query box has text you edited or picked from an example. Checking anything here replaces it.</p>}
+      <NoticeView notice={notice} />
       {state.op === 'mutation' && <p className="bld-note warn">Mutations change your data when you run them.</p>}
 
       <div className="bld-crumbs">
@@ -109,16 +112,9 @@ export function BuilderSheet({
               </div>
               {on && f.args.length > 0 && (
                 <div className="bld-args">
-                  {f.args.map((a) =>
-                    isComplexInput(schema, a.type) ? (
-                      <div key={a.name} className="bld-arg">
-                        <ArgLabel a={a} />
-                        <div className="bld-desc">Too deep for form fields in this version: edit it under Variables. A template is filled in for you.</div>
-                      </div>
-                    ) : (
-                      <ArgInput key={a.name} schema={schema} a={a} value={sels[f.name].args[a.name]} onChange={(v) => setArg(f, a.name, v)} />
-                    ),
-                  )}
+                  {f.args.map((a) => (
+                    <ArgInput key={a.name} schema={schema} a={a} value={sels[f.name].args[a.name]} onChange={(v) => setArg(f, a.name, v)} />
+                  ))}
                 </div>
               )}
             </div>
@@ -131,6 +127,147 @@ export function BuilderSheet({
         </button>
       </div>
     </Sheet>
+  );
+}
+
+export type BuilderNotice =
+  | null
+  | { error: string }
+  | { lost: string[]; inlined: string[] };
+
+function NoticeView({ notice }: { notice: BuilderNotice }) {
+  if (!notice) return null;
+  if ('error' in notice)
+    return <p className="bld-note warn">Couldn't read the query box: {notice.error} Checking anything here replaces it.</p>;
+  if (!notice.lost.length && !notice.inlined.length) return <p className="bld-note">Read from the query box. Changes here rewrite it.</p>;
+  return (
+    <div className="bld-note">
+      Read from the query box. Changing anything here rewrites it
+      {notice.inlined.length > 0 && <> with {notice.inlined.map((n) => `$${n}`).join(', ')} written in from Variables</>}
+      {notice.lost.length > 0 ? (
+        <>
+          {notice.inlined.length > 0 && ','} without:
+          <ul>
+            {notice.lost.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        '.'
+      )}
+    </div>
+  );
+}
+
+const singular = (name: string) => {
+  const w = name.replace(/ies$/, 'y').replace(/s$/, '');
+  return w[0].toUpperCase() + w.slice(1);
+};
+const asObject = (v: ArgValue) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, ArgValue>;
+
+/** A list of input objects (a workout's exercises, an exercise's sets) as cards, one open at a time. */
+function ObjectList({ schema, a, value, onChange }: { schema: Schema; a: InputValue; value: ArgValue; onChange: (v: ArgValue) => void }) {
+  const items = Array.isArray(value) ? value : [];
+  const [open, setOpen] = useState<number | null>(items.length ? 0 : null);
+  const ty = schema.types.get(named(listItem(a.type)!))!;
+  const exercises = useExerciseMap();
+  const label = singular(a.name);
+
+  const summary = (v: ArgValue) => {
+    const obj = asObject(v);
+    const parts: string[] = [];
+    for (const f of ty.inputFields ?? []) {
+      const x = obj[f.name];
+      if (Array.isArray(x)) {
+        if (x.length) parts.push(`${x.length} ${x.length === 1 ? singular(f.name).toLowerCase() : f.name}`);
+      } else if (typeof x === 'string' && x.trim()) parts.push(f.name === 'exerciseId' ? (exercises.get(x)?.name ?? x) : `${f.name} ${x}`);
+    }
+    return parts.slice(0, 3).join(' · ') || 'Empty';
+  };
+
+  return (
+    <div className="bld-cards">
+      {items.map((v, i) => (
+        <div key={i} className={'bld-card' + (open === i ? ' open' : '')}>
+          <div className="bld-card-head">
+            <button className="grow" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
+              <Icon name={open === i ? 'down' : 'right'} size={16} />
+              <span className="bld-card-title">
+                {label} {i + 1}
+              </span>
+              <span className="bld-card-sum">{summary(v)}</span>
+            </button>
+            <button
+              className="bld-card-del"
+              aria-label={`Remove ${label} ${i + 1}`}
+              onClick={() => {
+                onChange(items.filter((_, j) => j !== i));
+                setOpen(null);
+              }}
+            >
+              <Icon name="trash" size={17} />
+            </button>
+          </div>
+          {open === i && (
+            <div className="bld-group">
+              {ty.inputFields!.map((f) => (
+                <ArgInput
+                  key={f.name}
+                  schema={schema}
+                  a={f}
+                  value={asObject(v)[f.name]}
+                  onChange={(x) => onChange(items.map((it, j) => (j === i ? { ...asObject(it), [f.name]: x } : it)))}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      <button
+        className="btn secondary sm"
+        onClick={() => {
+          // A new set starts as a copy of the one before it, like logging in the app.
+          const prev = items[items.length - 1];
+          const copy = label === 'Set' && prev && typeof prev === 'object' ? structuredClone(prev) : {};
+          onChange([...items, copy]);
+          setOpen(items.length);
+        }}
+      >
+        <Icon name="plus" size={16} /> Add {label}
+      </button>
+    </div>
+  );
+}
+
+/** Picks an exercise from the library instead of typing its id. */
+function ExerciseIdInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  const [picking, setPicking] = useState(false);
+  const ex = useExerciseMap().get(value);
+  return (
+    <>
+      <button className="field bld-pick" onClick={() => setPicking(true)}>
+        <span className={'grow' + (value ? '' : ' faint')}>{ex?.name ?? (value || `${placeholder}: choose an exercise`)}</span>
+        <Icon name="right" size={16} className="faint" />
+      </button>
+      {value && <span className="bld-type">{value}</span>}
+      {/* Outside the sheet: its transform would pin a fixed overlay to the sheet, and it sits above the sheet. */}
+      {picking &&
+        createPortal(
+          <div className="over-sheet">
+            <ExercisePicker
+              multi={false}
+              title="Choose Exercise"
+              onClose={() => setPicking(false)}
+              onPick={(list) => {
+                if (list[0]) onChange(list[0].id);
+                setPicking(false);
+              }}
+            />
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -155,8 +292,12 @@ function ArgInput({ schema, a, value, onChange }: { schema: Schema; a: InputValu
   const placeholder = a.defaultValue != null ? `Default ${a.defaultValue}` : isRequired(t) ? 'Required' : 'Optional';
 
   let control;
-  if (item && kindOf(schema, item) === 'ENUM') {
-    const picked = Array.isArray(value) ? value : [];
+  if (item && kindOf(schema, item) === 'INPUT_OBJECT') {
+    control = <ObjectList schema={schema} a={a} value={value} onChange={onChange} />;
+  } else if (a.name === 'exerciseId' && !item) {
+    control = <ExerciseIdInput value={str} onChange={onChange} placeholder={placeholder} />;
+  } else if (item && kindOf(schema, item) === 'ENUM') {
+    const picked = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
     control = (
       <div className="bld-enums">
         {schema.types.get(named(item))!.enumValues!.map((e) => (
@@ -209,7 +350,7 @@ function ArgInput({ schema, a, value, onChange }: { schema: Schema; a: InputValu
         className="field"
         inputMode={ty?.name === 'Int' ? 'numeric' : ty?.name === 'Float' ? 'decimal' : 'text'}
         placeholder={placeholder}
-        value={item ? (Array.isArray(value) ? value.join(', ') : '') : str}
+        value={item ? (Array.isArray(value) ? value.filter((x) => typeof x === 'string').join(', ') : '') : str}
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}

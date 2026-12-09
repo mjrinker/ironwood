@@ -1681,3 +1681,61 @@ pre.code.result {
   flex-direction: column;
   gap: 2px;
 }
+.bld-note ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.bld-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bld-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.bld-card.open {
+  padding-bottom: 12px;
+}
+.bld-card .bld-group {
+  margin: 4px 10px 0 12px;
+}
+.bld-card-head {
+  display: flex;
+  align-items: center;
+}
+.bld-card-head > .grow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 4px 10px 10px;
+  text-align: left;
+}
+.bld-card-title {
+  font-weight: 600;
+  font-size: 14px;
+  flex: none;
+}
+.bld-card-sum {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bld-card-del {
+  padding: 10px 12px;
+  color: var(--red);
+}
+.bld-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.over-sheet {
+  position: relative;
+  z-index: 70;
+}

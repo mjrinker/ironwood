@@ -89,24 +89,10 @@ export const listItem = (t: TypeRef): TypeRef | null => {
 };
 export const kindOf = (s: Schema, t: TypeRef) => s.types.get(named(t))?.kind;
 
-/**
- * Inputs with lists of objects (a workout's exercises and their sets) are too deep for form fields
- * on a phone in this version: the builder passes them as a variable with a ready-made template.
- */
-export function isComplexInput(s: Schema, t: TypeRef, seen = new Set<string>()): boolean {
-  const ty = s.types.get(named(t));
-  if (ty?.kind !== 'INPUT_OBJECT' || seen.has(ty.name)) return false;
-  return (ty.inputFields ?? []).some((f) => {
-    const item = listItem(f.type);
-    if (item && kindOf(s, item) === 'INPUT_OBJECT') return true;
-    return isComplexInput(s, f.type, new Set([...seen, ty.name]));
-  });
-}
-
 /* ---------- builder model ---------- */
 
-/** A value typed into an argument: text for scalars, names for enums, nested for input objects. */
-export type ArgValue = string | string[] | { [field: string]: ArgValue } | undefined;
+/** A value typed into an argument: text for scalars, names for enums, arrays for lists, nested for input objects. */
+export type ArgValue = string | ArgValue[] | { [field: string]: ArgValue } | undefined;
 export interface Sel {
   args: Record<string, ArgValue>;
   /** Checked child fields. A field is checked when it has an entry. */
@@ -115,6 +101,8 @@ export interface Sel {
 export type Op = 'query' | 'mutation';
 export interface BuilderState {
   op: Op;
+  /** Operation name, kept when a hand-written query is read back. */
+  name?: string;
   query: Record<string, Sel>;
   mutation: Record<string, Sel>;
 }
@@ -139,27 +127,33 @@ export function updateAt(state: BuilderState, path: string[], fn: (sels: Record<
 
 /* ---------- query text ---------- */
 
-const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+const WIDTH = 64;
 
-function literal(s: Schema, t: TypeRef, v: ArgValue): string | null {
+/** GraphQL literal for a value, or null when empty. Long objects and lists break over lines. */
+function literal(s: Schema, t: TypeRef, v: ArgValue, indent: string): string | null {
   if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return null;
   const item = listItem(t);
   if (item) {
-    const parts = (Array.isArray(v) ? v : [v as string]).map((x) => literal(s, item, x)).filter((x) => x != null);
-    return parts.length ? `[${parts.join(', ')}]` : null;
+    const parts = (Array.isArray(v) ? v : [v]).map((x) => literal(s, item, x, indent + '  ')).filter((x): x is string => x != null);
+    if (!parts.length) return null;
+    const flat = `[${parts.join(', ')}]`;
+    return flat.length + indent.length <= WIDTH && !flat.includes('\n') ? flat : `[\n${parts.map((p) => indent + '  ' + p).join('\n')}\n${indent}]`;
   }
   const ty = s.types.get(named(t));
   if (ty?.kind === 'INPUT_OBJECT') {
-    const obj = (typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, ArgValue>;
+    const obj = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, ArgValue>;
     const parts = (ty.inputFields ?? [])
       .map((f) => {
-        const l = literal(s, f.type, obj[f.name]);
+        const l = literal(s, f.type, obj[f.name], indent + '  ');
         return l == null ? null : `${f.name}: ${l}`;
       })
-      .filter(Boolean);
-    return parts.length ? `{ ${parts.join(', ')} }` : null;
+      .filter((x): x is string => x != null);
+    if (!parts.length) return null;
+    const flat = `{ ${parts.join(', ')} }`;
+    return flat.length + indent.length <= WIDTH && !flat.includes('\n') ? flat : `{\n${parts.map((p) => indent + '  ' + p).join('\n')}\n${indent}}`;
   }
-  const raw = String(v).trim();
+  if (typeof v !== 'string') return null;
+  const raw = v.trim();
   if (!raw) return null;
   if (ty?.kind === 'ENUM') return raw;
   if (ty?.name === 'Int' || ty?.name === 'Float') return Number.isFinite(Number(raw)) ? String(Number(raw)) : null;
@@ -167,57 +161,30 @@ function literal(s: Schema, t: TypeRef, v: ArgValue): string | null {
   return JSON.stringify(raw);
 }
 
-/** Required fields left empty inside an input object that is being sent. */
+/** Required values left empty inside an input that is being sent, e.g. "createWorkout.input.exercises[0].exerciseId". */
 function missingInside(s: Schema, t: TypeRef, v: ArgValue, at: string): string[] {
+  const item = listItem(t);
+  if (item) return Array.isArray(v) ? v.flatMap((x, i) => missingInside(s, item, x, `${at}[${i}]`)) : [];
   const ty = s.types.get(named(t));
-  if (ty?.kind !== 'INPUT_OBJECT' || listItem(t)) return [];
+  if (ty?.kind !== 'INPUT_OBJECT') return [];
   const obj = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, ArgValue>;
   return (ty.inputFields ?? []).flatMap((f) => {
-    const lit = literal(s, f.type, obj[f.name]);
-    if (lit == null) return isRequired(f.type) && f.defaultValue == null ? [`${at}.${f.name}`] : [];
-    return missingInside(s, f.type, obj[f.name], `${at}.${f.name}`);
+    const v = obj[f.name];
+    // Cards added to a list count even while empty, so their required fields get flagged.
+    if (literal(s, f.type, v, '') == null && !(Array.isArray(v) && v.length))
+      return isRequired(f.type) && f.defaultValue == null ? [`${at}.${f.name}`] : [];
+    return missingInside(s, f.type, v, `${at}.${f.name}`);
   });
-}
-
-/** A starting value for a variable: required fields, one item in each list, sample values. */
-export function sample(s: Schema, t: TypeRef, depth = 0): unknown {
-  const item = listItem(t);
-  if (item) return [sample(s, item, depth + 1)];
-  const ty = s.types.get(named(t));
-  if (ty?.kind === 'INPUT_OBJECT') {
-    if (depth > 6) return {};
-    const fields = ty.inputFields ?? [];
-    const wanted = fields.filter((f) => isRequired(f.type) || listItem(f.type));
-    const pick = wanted.length ? wanted : fields.filter((f) => f.defaultValue == null).slice(0, 2);
-    return Object.fromEntries(pick.map((f) => [f.name, sample(s, f.type, depth + 1)]));
-  }
-  if (ty?.kind === 'ENUM') return ty.enumValues?.[0]?.name ?? '';
-  switch (ty?.name) {
-    case 'Int':
-    case 'Float':
-      return 0;
-    case 'Boolean':
-      return false;
-    case 'DateTime':
-      return new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    case 'Date':
-      return new Date().toLocaleDateString('en-CA');
-    default:
-      return '';
-  }
 }
 
 export interface Built {
   text: string;
-  /** Variables the query declares, with a template for each. */
-  vars: Record<string, { type: string; template: unknown }>;
-  /** Required arguments still empty, as "field.arg". */
+  /** Required arguments still empty, as "field.arg" (with the path inside inputs). */
   missing: string[];
 }
 
 export function generate(s: Schema, state: BuilderState): Built {
   const root = state.op === 'query' ? s.query : s.mutation;
-  const vars: Built['vars'] = {};
   const missing: string[] = [];
   const lines: string[] = [];
   const walk = (typeName: string, sels: Record<string, Sel>, indent: string) => {
@@ -226,18 +193,11 @@ export function generate(s: Schema, state: BuilderState): Built {
       if (!sel) continue;
       const args: string[] = [];
       for (const a of f.args) {
-        if (isComplexInput(s, a.type)) {
-          const name = f.name + cap(a.name);
-          vars[name] = { type: show(a.type), template: sample(s, a.type) };
-          args.push(`${a.name}: $${name}`);
-          continue;
-        }
-        let lit = literal(s, a.type, sel.args[a.name]);
+        let lit = literal(s, a.type, sel.args[a.name], indent);
         if (lit == null && isRequired(a.type) && kindOf(s, a.type) === 'INPUT_OBJECT') lit = '{}';
         if (lit != null) args.push(`${a.name}: ${lit}`);
         else if (isRequired(a.type)) missing.push(`${f.name}.${a.name}`);
-        if (kindOf(s, a.type) === 'INPUT_OBJECT' && (lit != null || isRequired(a.type)))
-          missing.push(...missingInside(s, a.type, sel.args[a.name], `${f.name}.${a.name}`));
+        if (lit != null || isRequired(a.type)) missing.push(...missingInside(s, a.type, sel.args[a.name], `${f.name}.${a.name}`));
       }
       const head = indent + f.name + (args.length ? `(${args.join(', ')})` : '');
       if (kindOf(s, f.type) === 'OBJECT') {
@@ -250,29 +210,19 @@ export function generate(s: Schema, state: BuilderState): Built {
     }
   };
   if (root) walk(root, state[state.op], '  ');
-  if (!lines.length) return { text: '', vars, missing };
-  const decl = Object.entries(vars)
-    .map(([k, v]) => `$${k}: ${v.type}`)
-    .join(', ');
-  return { text: `${state.op}${decl ? `(${decl})` : ''} {\n${lines.join('\n')}\n}`, vars, missing };
+  if (!lines.length) return { text: '', missing };
+  return { text: `${state.op}${state.name ? ' ' + state.name : ''} {\n${lines.join('\n')}\n}`, missing };
 }
 
-/**
- * New variables text: values already typed in are kept, templates fill new variables, and
- * variables the builder added earlier but no longer uses are dropped. Unparseable text is replaced
- * only when the builder needs variables.
- */
-export function mergeVariables(current: string, built: Built, previouslyBuilt: string[]): string {
-  const need = Object.keys(built.vars);
-  let cur: Record<string, unknown> = {};
+/** Removes variables that were written into the query, keeping everything else in the Variables box. */
+export function dropVariables(current: string, names: string[]): string {
+  if (!names.length) return current;
   try {
-    const parsed = current.trim() ? JSON.parse(current) : {};
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cur = parsed;
+    const v = JSON.parse(current);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return current;
+    for (const n of names) delete v[n];
+    return Object.keys(v).length ? JSON.stringify(v, null, 2) : '';
   } catch {
-    if (!need.length) return current;
+    return current;
   }
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(cur)) if (need.includes(k) || !previouslyBuilt.includes(k)) out[k] = v;
-  for (const k of need) if (!(k in out)) out[k] = built.vars[k].template;
-  return Object.keys(out).length ? JSON.stringify(out, null, 2) : '';
 }
