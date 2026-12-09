@@ -1469,3 +1469,215 @@ pre.code.result {
   word-break: break-word;
   max-height: none;
 }
+
+/* ---------- query builder and schema browser ---------- */
+
+.explorer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.bld-note {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 0 16px 10px;
+}
+.bld-note.warn {
+  color: var(--amber);
+}
+.bld-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 16px 8px;
+  font-size: 14px;
+}
+.bld-crumbs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bld-crumbs button {
+  color: var(--accent-text);
+  padding: 4px 2px;
+}
+.bld-crumbs button.here {
+  color: var(--text);
+  font-weight: 600;
+}
+.bld-list {
+  border-top: 1px solid var(--line);
+}
+.bld-field {
+  border-bottom: 1px solid var(--line);
+}
+.bld-row {
+  display: flex;
+  align-items: stretch;
+}
+.bld-check {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 8px 11px 16px;
+  text-align: left;
+  min-width: 0;
+}
+.bld-check .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bx {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 6px;
+  border: 2px solid var(--text-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+}
+.bld-field.on .bx {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.bld-name {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bld-type {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+.bld-desc {
+  display: block;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.35;
+}
+.bld-drill {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px 0 12px;
+  color: var(--text-2);
+  border-left: 1px solid var(--line);
+}
+.bld-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--bg-3);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bld-args {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 16px 14px 50px;
+}
+.bld-arg {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bld-arg-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bld-arg .field {
+  height: 38px;
+  font-size: 15px;
+}
+.bld-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.bld-enums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bld-enums .chip {
+  height: 28px;
+  font-size: 12px;
+}
+.docs {
+  padding: 0 0 8px;
+}
+.docs-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+  font-size: 14px;
+  padding: 0 16px 8px;
+}
+.docs-kind {
+  padding: 0 16px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+.docs-desc {
+  padding: 0 16px;
+  margin: 6px 0 10px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.docs-item {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.docs-item .bld-desc {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  margin-top: 2px;
+}
+.docs-type {
+  font: inherit;
+  color: var(--accent-text);
+}
+.docs-group {
+  padding: 14px 16px 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.docs-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.docs-row .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

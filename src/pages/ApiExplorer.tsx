@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Nav, Sheet, toast } from '../components/ui';
+import { BuilderSheet, DocsSheet } from '../components/ApiBuilder';
+import { Nav, toast } from '../components/ui';
+import { emptyBuilder, ENDPOINT, generate, loadSchema, mergeVariables, type Built, type BuilderState, type Schema } from '../lib/gqlschema';
 import { supabase } from '../lib/supabase';
 
-const ENDPOINT = `${location.origin}/api/graphql`;
 const weekAgo = () => new Date(Date.now() - 7 * 86400000).toISOString();
 
 export const EXAMPLES: { name: string; query: string; variables?: () => string; writes?: boolean }[] = [
@@ -107,7 +108,35 @@ export function ApiExplorer() {
   const [showVars, setShowVars] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [sdl, setSdl] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<'builder' | 'docs' | null>(null);
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [builder, setBuilder] = useState<BuilderState>(emptyBuilder);
+  // What the builder last wrote, to tell when the text was changed some other way.
+  const [built, setBuilt] = useState<Built | null>(null);
+
+  const open = async (which: 'builder' | 'docs') => {
+    setSheet(which);
+    if (!schema)
+      try {
+        setSchema(await loadSchema());
+      } catch (e) {
+        setSheet(null);
+        toast((e as Error).message);
+      }
+  };
+
+  const onBuild = (next: BuilderState) => {
+    if (!schema) return;
+    const b = generate(schema, next);
+    setBuilder(next);
+    setQuery(b.text);
+    setVariables((v) => mergeVariables(v, b, Object.keys(built?.vars ?? {})));
+    if (Object.keys(b.vars).length) setShowVars(true);
+    setBuilt(b);
+    setPick(-1);
+    setResult(null);
+  };
+  const fromBuilder = !!built && query === built.text;
 
   const choose = (i: number) => {
     const ex = EXAMPLES[i];
@@ -169,16 +198,6 @@ export function ApiExplorer() {
     copy(`curl ${ENDPOINT} \\\n  -H "api-key: YOUR_KEY" \\\n  -H "content-type: application/json" \\\n  -d '${body}'`, 'curl command');
   };
 
-  const openSchema = async () => {
-    setSdl('');
-    try {
-      setSdl(await (await fetch(`${ENDPOINT}?sdl`)).text());
-    } catch {
-      setSdl(null);
-      toast("Couldn't load the schema");
-    }
-  };
-
   return (
     <div className="page no-tabs">
       <Nav
@@ -186,7 +205,7 @@ export function ApiExplorer() {
         up="/account/api"
         title="API Explorer"
         right={
-          <button className="nav-btn accent" onClick={openSchema}>
+          <button className="nav-btn accent" onClick={() => open('docs')}>
             Schema
           </button>
         }
@@ -209,6 +228,12 @@ export function ApiExplorer() {
       )}
 
       <div className="pad stack">
+        <div className="explorer-bar">
+          <span className="muted">{fromBuilder ? 'Built query' : 'Query'}</span>
+          <button className="btn secondary sm" style={{ width: 'auto', padding: '0 12px' }} onClick={() => open('builder')}>
+            <Icon name="list" size={17} /> Builder
+          </button>
+        </div>
         <textarea
           className="code-input"
           value={query}
@@ -220,6 +245,11 @@ export function ApiExplorer() {
           autoComplete="off"
           aria-label="Query"
         />
+        {fromBuilder && built!.missing.length > 0 && (
+          <p className="bld-note warn" style={{ margin: 0, padding: 0 }}>
+            Still needs a value: {built!.missing.join(', ')}. Set it in the Builder.
+          </p>
+        )}
         <button className="explorer-toggle" onClick={() => setShowVars(!showVars)}>
           <Icon name={showVars ? 'down' : 'right'} size={16} /> Variables
         </button>
@@ -263,11 +293,17 @@ export function ApiExplorer() {
         </div>
       )}
 
-      <Sheet open={sdl != null} onClose={() => setSdl(null)} title="Schema">
-        <div className="pad">
-          <pre className="code result">{sdl || 'Loading…'}</pre>
-        </div>
-      </Sheet>
+      {schema && (
+        <BuilderSheet
+          open={sheet === 'builder'}
+          onClose={() => setSheet(null)}
+          schema={schema}
+          state={builder}
+          onChange={onBuild}
+          handEdited={!!query.trim() && !fromBuilder}
+        />
+      )}
+      <DocsSheet open={sheet === 'docs'} onClose={() => setSheet(null)} schema={schema} />
     </div>
   );
 }
