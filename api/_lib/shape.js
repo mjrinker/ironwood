@@ -1,0 +1,265 @@
+// @ts-check
+// Database rows (snake_case JSON from the api_* SQL functions) <-> GraphQL objects and inputs.
+// Units match the app: kg, km in the database (meters in the API), cm, seconds.
+
+import { GraphQLError } from 'graphql';
+
+/** @typedef {Record<string, any>} Obj */
+/** @typedef {{ routine: (id: string) => Promise<Obj | null>, folder: (id: string) => Promise<Obj | null> }} Loaders */
+
+/** @param {string} message @param {string} [code] */
+export const userError = (message, code = 'BAD_USER_INPUT') => new GraphQLError(message, { extensions: { code } });
+/** @param {string} what */
+export const notFound = (what) => userError(`${what} not found`, 'NOT_FOUND');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** @param {unknown} id */
+export const isUuid = (id) => typeof id === 'string' && UUID.test(id);
+
+/** @param {unknown} v */
+const num = (v) => (v == null ? null : Number(v));
+/** @param {unknown} v */
+const iso = (v) => (v == null ? null : new Date(/** @type {string} */ (v)).toISOString());
+/** @param {string | null | undefined} v */
+const up = (v) => (v == null ? v : v.toUpperCase());
+
+const SET_OUT = /** @type {Record<string, string>} */ ({ normal: 'NORMAL', warmup: 'WARMUP', drop: 'DROPSET', failure: 'FAILURE' });
+const SET_IN = /** @type {Record<string, string>} */ ({ NORMAL: 'normal', WARMUP: 'warmup', DROPSET: 'drop', FAILURE: 'failure' });
+
+/** GraphQL field -> measurements column. */
+export const MEASURES = /** @type {Record<string, string>} */ ({
+  weightKg: 'weight_kg',
+  bodyFatPercent: 'body_fat_pct',
+  neckCm: 'neck_cm',
+  shouldersCm: 'shoulders_cm',
+  chestCm: 'chest_cm',
+  leftBicepCm: 'left_bicep_cm',
+  rightBicepCm: 'right_bicep_cm',
+  leftForearmCm: 'left_forearm_cm',
+  rightForearmCm: 'right_forearm_cm',
+  abdomenCm: 'abdomen_cm',
+  waistCm: 'waist_cm',
+  hipsCm: 'hips_cm',
+  leftThighCm: 'left_thigh_cm',
+  rightThighCm: 'right_thigh_cm',
+  leftCalfCm: 'left_calf_cm',
+  rightCalfCm: 'right_calf_cm',
+});
+
+/* ---------------- out ---------------- */
+
+/** @param {Obj} x */
+export function exerciseOut(x) {
+  return {
+    id: x.id,
+    title: x.name,
+    type: up(x.type),
+    equipment: up(x.equipment),
+    primaryMuscleGroup: up(x.primary_muscle),
+    secondaryMuscleGroups: (x.secondary_muscles ?? []).map(up),
+    isCustom: x.owner_id != null,
+  };
+}
+
+/** @param {Obj} s @param {number} i */
+function setOut(s, i) {
+  return {
+    index: i,
+    type: SET_OUT[s.type] ?? 'NORMAL',
+    weightKg: num(s.weight_kg),
+    reps: num(s.reps),
+    distanceMeters: s.distance_km == null ? null : Math.round(Number(s.distance_km) * 10000) / 10,
+    durationSeconds: num(s.duration_seconds),
+    rpe: num(s.rpe),
+  };
+}
+
+/** @param {Obj[]} list */
+function exercisesOut(list) {
+  return (list ?? []).map((e, i) => ({
+    index: i,
+    exercise: exerciseOut(e.exercise ?? { id: e.exercise_id, name: e.exercise_name, type: 'weight_reps', equipment: 'other', primary_muscle: 'other' }),
+    notes: e.notes ?? '',
+    supersetId: e.superset_id ?? null,
+    restSeconds: e.rest_seconds ?? 0,
+    sets: (e.sets ?? []).map(setOut),
+  }));
+}
+
+/** @param {Obj} w @param {Loaders} load */
+export function workoutOut(w, load) {
+  const exercises = exercisesOut(w.exercises);
+  const working = exercises.flatMap((e) => e.sets).filter((s) => s.type !== 'WARMUP');
+  return {
+    id: w.id,
+    title: w.name,
+    description: w.notes ?? '',
+    startTime: iso(w.started_at),
+    endTime: iso(w.ended_at),
+    durationSeconds: Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 1000)),
+    routineId: w.routine_id ?? null,
+    routine: () => (w.routine_id ? load.routine(w.routine_id) : null),
+    exercises,
+    volumeKg: Math.round(working.reduce((sum, s) => sum + (s.weightKg ?? 0) * (s.reps ?? 0), 0) * 100) / 100,
+    setCount: exercises.reduce((n, e) => n + e.sets.length, 0),
+    createdAt: iso(w.created_at),
+    updatedAt: iso(w.updated_at),
+  };
+}
+
+/** @param {Obj} r @param {Loaders} load */
+export function routineOut(r, load) {
+  return {
+    id: r.id,
+    title: r.name,
+    notes: r.notes ?? '',
+    folderId: r.folder_id ?? null,
+    folder: () => (r.folder_id ? load.folder(r.folder_id) : null),
+    index: r.position ?? 0,
+    exercises: exercisesOut(r.exercises),
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  };
+}
+
+/** @param {Obj} f */
+export function folderOut(f) {
+  return { id: f.id, title: f.name, index: f.position ?? 0, createdAt: iso(f.created_at), updatedAt: iso(f.updated_at) };
+}
+
+/** @param {Obj} m */
+export function measurementOut(m) {
+  /** @type {Obj} */
+  const out = { id: m.id, date: iso(m.measured_at)?.slice(0, 10), measuredAt: iso(m.measured_at), createdAt: iso(m.created_at), updatedAt: iso(m.updated_at) };
+  for (const [field, col] of Object.entries(MEASURES)) out[field] = num(m[col]);
+  return out;
+}
+
+/* ---------------- in ---------------- */
+
+/** @param {unknown} v @param {string} what */
+function time(v, what) {
+  const t = typeof v === 'string' || typeof v === 'number' ? new Date(v) : null;
+  if (!t || Number.isNaN(t.getTime())) throw userError(`${what} must be an ISO 8601 date and time`);
+  return t.toISOString();
+}
+
+/** @param {unknown} v @param {string} what @param {number} min @param {number} max */
+function range(v, what, min, max) {
+  if (v == null) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw userError(`${what} must be between ${min} and ${max}`);
+  return n;
+}
+
+/** @param {unknown} v @param {string} what @param {number} max */
+function text(v, what, max) {
+  if (v == null) return '';
+  const s = String(v);
+  if (s.length > max) throw userError(`${what} must be at most ${max} characters`);
+  return s;
+}
+
+/** @param {Obj[] | null | undefined} list @param {string} what @param {() => string} id */
+function exercisesIn(list, what, id) {
+  const entries = list ?? [];
+  if (entries.length > 100) throw userError(`${what} can have at most 100 exercises`);
+  return entries.map((e, i) => {
+    const at = `${what}.exercises[${i}]`;
+    const sets = e.sets ?? [];
+    if (sets.length > 100) throw userError(`${at} can have at most 100 sets`);
+    return {
+      id: id(),
+      exercise_id: text(e.exerciseId, `${at}.exerciseId`, 80),
+      notes: text(e.notes, `${at}.notes`, 2000),
+      rest_seconds: range(e.restSeconds, `${at}.restSeconds`, 0, 3600) ?? 0,
+      superset_id: range(e.supersetId, `${at}.supersetId`, 0, 1000),
+      sets: sets.map((/** @type {Obj} */ s, /** @type {number} */ j) => {
+        const sat = `${at}.sets[${j}]`;
+        const meters = range(s.distanceMeters, `${sat}.distanceMeters`, 0, 1e7);
+        return {
+          id: id(),
+          type: SET_IN[s.type ?? 'NORMAL'],
+          weight_kg: range(s.weightKg, `${sat}.weightKg`, -1000, 10000),
+          reps: range(s.reps, `${sat}.reps`, 0, 100000),
+          distance_km: meters == null ? null : meters / 1000,
+          duration_seconds: range(s.durationSeconds, `${sat}.durationSeconds`, 0, 86400 * 7),
+          rpe: range(s.rpe, `${sat}.rpe`, 1, 10),
+        };
+      }),
+    };
+  });
+}
+
+/** @param {Obj} input @param {string} wid @param {() => string} id */
+export function workoutIn(input, wid, id) {
+  const start = time(input.startTime, 'startTime');
+  const end = input.endTime == null ? start : time(input.endTime, 'endTime');
+  if (end < start) throw userError('endTime must not be before startTime');
+  if (input.routineId != null && !isUuid(input.routineId)) throw notFound('routine');
+  return {
+    id: wid,
+    name: text(input.title, 'title', 120) || 'Workout',
+    notes: text(input.description, 'description', 5000),
+    started_at: start,
+    ended_at: end,
+    routine_id: input.routineId ?? null,
+    exercises: exercisesIn(input.exercises, 'input', id),
+  };
+}
+
+/** @param {Obj} input @param {string} rid @param {() => string} id */
+export function routineIn(input, rid, id) {
+  const name = text(input.title, 'title', 120).trim();
+  if (!name) throw userError('title is required');
+  if (input.folderId != null && !isUuid(input.folderId)) throw notFound('routine folder');
+  return {
+    id: rid,
+    name,
+    notes: text(input.notes, 'notes', 5000),
+    folder_id: input.folderId ?? null,
+    position: range(input.index, 'index', 0, 100000) ?? 0,
+    exercises: exercisesIn(input.exercises, 'input', id),
+  };
+}
+
+/** @param {Obj} input @param {string} fid */
+export function folderIn(input, fid) {
+  const name = text(input.title, 'title', 80).trim();
+  if (!name) throw userError('title is required');
+  return { id: fid, name, position: range(input.index, 'index', 0, 100000) ?? 0 };
+}
+
+/** @param {Obj} input @param {string} eid */
+export function exerciseIn(input, eid) {
+  const name = text(input.title, 'title', 120).trim();
+  if (!name) throw userError('title is required');
+  const primary = (input.primaryMuscleGroup ?? 'OTHER').toLowerCase();
+  return {
+    id: eid,
+    name,
+    type: (input.type ?? 'WEIGHT_REPS').toLowerCase(),
+    equipment: (input.equipment ?? 'NONE').toLowerCase(),
+    primary_muscle: primary,
+    secondary_muscles: [...new Set((input.secondaryMuscleGroups ?? []).map((/** @type {string} */ m) => m.toLowerCase()))].filter((m) => m !== primary),
+  };
+}
+
+/** @param {Obj} input @param {string} mid */
+export function measurementIn(input, mid) {
+  /** @type {Obj} */
+  const out = { id: mid };
+  if (input.measuredAt != null) out.measured_at = time(input.measuredAt, 'measuredAt');
+  else if (input.date != null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.date)) || Number.isNaN(Date.parse(input.date))) throw userError('date must look like 2026-12-09');
+    out.measured_at = `${input.date}T12:00:00.000Z`;
+  } else out.measured_at = new Date().toISOString();
+  let any = false;
+  for (const [field, col] of Object.entries(MEASURES)) {
+    const v = range(input[field], field, 0, field === 'bodyFatPercent' ? 100 : 1000);
+    out[col] = v;
+    if (v != null) any = true;
+  }
+  if (!any) throw userError('give at least one measurement value');
+  return out;
+}

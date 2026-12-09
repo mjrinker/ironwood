@@ -12,7 +12,11 @@ interface ApiKey {
   last_used_at: string | null;
 }
 
-const BASE = `${location.origin}/api/v1`;
+const ENDPOINT = `${location.origin}/api/graphql`;
+const EXAMPLE = `curl ${ENDPOINT} \\
+  -H "api-key: YOUR_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{"query": "{ workouts(pageSize: 5) { items { title startTime volumeKg } } }"}'`;
 
 export function ApiKeys() {
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
@@ -117,11 +121,13 @@ export function ApiKeys() {
       <div className="group-label">Using the API</div>
       <div className="pad" style={{ fontSize: 14 }}>
         <p className="muted" style={{ marginTop: 0 }}>
-          Send the key in an <span className="mono">api-key</span> header. Requests and responses follow Hevy’s API where they overlap.
+          It’s a GraphQL API at <span className="mono">/api/graphql</span>. Send the key in an <span className="mono">api-key</span> header.
         </p>
-        <pre className="code" onClick={() => copy(`curl -H "api-key: YOUR_KEY" ${BASE}/workouts`)}>{`curl -H "api-key: YOUR_KEY" \\\n  ${BASE}/workouts`}</pre>
-        <a className="blue" href="/api/v1/docs" target="_blank" rel="noreferrer">
-          Full API reference
+        <pre className="code" onClick={() => copy(EXAMPLE)}>
+          {EXAMPLE}
+        </pre>
+        <a className="blue" href="/api/graphql" target="_blank" rel="noreferrer">
+          Open the API explorer
         </a>
       </div>
 

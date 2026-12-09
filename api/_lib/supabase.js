@@ -15,7 +15,7 @@ export function admin() {
   return client;
 }
 
-/** Calls a database function; throws Postgres errors with their code. @type {import('./handler.js').Rpc} */
+/** Calls a database function; throws Postgres errors with their code. @type {import('./graphql.js').Rpc} */
 export async function rpc(fn, args) {
   const { data, error } = await admin().rpc(fn, args);
   if (error) throw Object.assign(new Error(error.message), { code: error.code });

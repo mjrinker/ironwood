@@ -1,9 +1,9 @@
-// End-to-end test of the public API: the real request handler (api/_lib/handler.js)
-// running against every migration in an in-memory Postgres, with RPCs made as service_role,
-// the way the Vercel function calls Supabase with the secret key.
+// End-to-end test of the GraphQL API: the real handler (api/_lib/graphql.js) running against
+// every migration in an in-memory Postgres, with RPCs made as service_role, the way the
+// Vercel function calls Supabase with the secret key.
 // Run: npm run test:db
 import { createDb } from './setup.mjs';
-import { createHandler, RATE_LIMIT_PER_MINUTE } from '../../api/_lib/handler.js';
+import { createHandler, MAX_DEPTH, RATE_LIMIT_PER_MINUTE } from '../../api/_lib/graphql.js';
 
 const db = await createDb({ quiet: true });
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222';
@@ -11,18 +11,18 @@ await db.exec(`insert into auth.users values ('${A}','a@x'),('${B}','b@x');`);
 await db.exec(`update profiles set display_name = 'Alex' where id = '${A}'`);
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 
-// The same thing PostgREST does for supabase.rpc(fn, args): a call with named arguments, as service_role.
+// What PostgREST does for supabase.rpc(fn, args): a call with named arguments, as service_role.
 const rpc = async (fn, args) => {
   const names = Object.keys(args);
-  const sql = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`;
   await db.exec('set role service_role');
   try {
-    return (await db.query(sql, names.map((n) => args[n]))).rows[0].r;
+    return (await db.query(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, names.map((n) => args[n]))).rows[0].r;
   } finally {
     await db.exec('reset role');
   }
 };
-const handle = createHandler({ rpc, log: () => {} });
+const logged = [];
+const handle = createHandler({ rpc, log: (e) => logged.push(e) });
 
 const mint = async (uid) => {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', false);`);
@@ -30,110 +30,133 @@ const mint = async (uid) => {
 };
 const keyA = await mint(A), keyB = await mint(B);
 
-const call = async (method, path, { key = keyA, body, headers = {} } = {}) => {
-  const res = await handle(new Request('https://ironwood.test/api/v1' + path, {
-    method,
-    headers: { ...(key ? { 'api-key': key } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
-    body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-  }));
+const send = async (req) => {
+  const res = await handle(req);
   const text = await res.text();
-  return { status: res.status, body: text ? (res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text) : null, headers: res.headers };
+  return { status: res.status, headers: res.headers, text, body: res.headers.get('content-type')?.includes('json') && text ? JSON.parse(text) : null };
 };
+const gql = (query, variables, { key = keyA, headers = {} } = {}) =>
+  send(new Request('https://ironwood.test/api/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(key ? { 'api-key': key } : {}), ...headers },
+    body: JSON.stringify({ query, variables }),
+  }));
+const code = (r) => r.body?.errors?.[0]?.extensions?.code;
 
 // ---- public bits
-let r = await call('GET', '/openapi.json', { key: null });
-ok(r.status === 200 && r.body.openapi === '3.1.0', 'openapi.json is public');
-r = await call('GET', '/docs', { key: null });
-ok(r.status === 200 && String(r.body).includes('redoc'), 'docs page is public');
+let r = await send(new Request('https://ironwood.test/api/graphql'));
+ok(r.status === 200 && r.text.includes('GraphiQL'), 'GET without a query serves the GraphiQL explorer');
+r = await send(new Request('https://ironwood.test/api/graphql?sdl'));
+ok(r.status === 200 && r.text.includes('type Workout {'), 'GET ?sdl serves the schema');
+r = await gql('{ __schema { queryType { name } } }', undefined, { key: null });
+ok(r.status === 200 && r.body.data.__schema.queryType.name === 'Query', 'introspection works without a key');
 
 // ---- auth
-r = await call('GET', '/workouts', { key: null }); ok(r.status === 401, 'no key -> 401');
-r = await call('GET', '/workouts', { key: 'iw_' + '0'.repeat(48) }); ok(r.status === 401, 'unknown key -> 401');
-r = await call('GET', '/user/info', { key: null, headers: { authorization: 'Bearer ' + keyA } });
-ok(r.status === 200 && r.body.data.name === 'Alex' && r.body.data.id === A, 'Authorization: Bearer works too, /user/info');
-ok(r.headers.get('x-ratelimit-limit') === String(RATE_LIMIT_PER_MINUTE), 'rate limit headers present');
-r = await call('OPTIONS', '/workouts', { key: null });
-ok(r.status === 204, 'CORS preflight');
+r = await gql('{ me { name } }', undefined, { key: null }); ok(r.status === 401 && code(r) === 'UNAUTHENTICATED', 'no key -> 401');
+r = await gql('{ me { name } }', undefined, { key: 'iw_' + '0'.repeat(48) }); ok(r.status === 401, 'unknown key -> 401');
+r = await gql('{ me { id name } }', undefined, { key: null, headers: { authorization: 'Bearer ' + keyA } });
+ok(r.status === 200 && r.body.data.me.name === 'Alex' && r.body.data.me.id === A, 'Authorization: Bearer works too; me');
+ok(r.headers.get('x-ratelimit-limit') === String(RATE_LIMIT_PER_MINUTE), 'rate limit headers');
+r = await send(new Request('https://ironwood.test/api/graphql', { method: 'OPTIONS' })); ok(r.status === 204, 'CORS preflight');
+r = await send(new Request('https://ironwood.test/api/graphql?query=' + encodeURIComponent('{ workoutCount }'), { headers: { 'api-key': keyA } }));
+ok(r.status === 200 && r.body.data.workoutCount === 0, 'queries work over GET');
+r = await send(new Request('https://ironwood.test/api/graphql?query=' + encodeURIComponent('mutation { deleteWorkout(id: "x") }'), { headers: { 'api-key': keyA } }));
+ok(r.status === 405, 'mutations are refused over GET');
 
-// ---- exercise templates
-r = await call('GET', '/exercise_templates?pageSize=100');
-ok(r.status === 200 && r.body.exercise_templates.length === 100 && r.body.page_count > 1, 'lists library exercises with paging');
-r = await call('GET', '/exercise_templates/bench-press-barbell');
-ok(r.status === 200 && r.body.title === 'Bench Press (Barbell)' && r.body.is_custom === false, 'gets a built-in exercise');
-r = await call('POST', '/exercise_templates', { body: { exercise: { title: 'Zercher Carry', exercise_type: 'short_distance_weight', equipment_category: 'barbell', muscle_group: 'full_body', other_muscles: ['traps'] } } });
-ok(r.status === 201 && r.body.exercise_template.type === 'short_distance_weight' && r.body.exercise_template.is_custom, 'creates a custom exercise');
-const customEx = r.body.id;
-r = await call('GET', '/exercise_templates/' + customEx, { key: keyB }); ok(r.status === 404, "B can't see A's custom exercise");
-r = await call('PUT', '/exercise_templates/bench-press-barbell', { body: { exercise: { title: 'Mine now' } } }); ok(r.status === 403, "built-in exercises can't be changed");
-r = await call('PUT', '/exercise_templates/' + customEx, { key: keyB, body: { exercise: { title: 'Hijack' } } }); ok(r.status === 404, "B can't change A's exercise");
-r = await call('POST', '/exercise_templates', { body: { exercise: { title: 'x', exercise_type: 'nope' } } }); ok(r.status === 400, 'bad exercise type -> 400');
+// ---- query validation and limits
+r = await gql('{ workouts { items { nope } } }'); ok(r.status === 400 && /nope/.test(r.body.errors[0].message), 'unknown field -> 400');
+r = await gql('{ workouts('); ok(r.status === 400, 'syntax error -> 400');
+r = await gql('{ workouts(pageSize: 500) { totalCount } }'); ok(code(r) === 'BAD_USER_INPUT', 'pageSize over 100 -> BAD_USER_INPUT');
+let deep = '{ routines { items { folder { title } } } }';
+r = await gql(deep); ok(r.status === 200, 'normal nesting is fine');
+deep = '{ workouts { items { routine { folder { title } exercises { exercise { title } sets { weightKg } } } } } }';
+r = await gql(deep); ok(r.status === 200 && !r.body.errors, `the deepest real query (7 levels, limit ${MAX_DEPTH}) is fine`);
+const wide = '{ ' + Array.from({ length: 300 }, (_, i) => `w${i}: workouts { totalCount pageCount page items { id } }`).join(' ') + ' }';
+r = await gql(wide); ok(r.status === 400 && code(r) === 'QUERY_TOO_COMPLEX', 'too many fields -> QUERY_TOO_COMPLEX');
+r = await gql('query A { me { name } } query B { workoutCount }'); ok(r.status === 400, 'several operations need operationName');
+
+// ---- exercises
+r = await gql('{ exercises(pageSize: 100) { page pageCount totalCount items { id title } } }');
+ok(r.body.data.exercises.items.length === 100 && r.body.data.exercises.pageCount > 1, 'lists library exercises with paging');
+r = await gql('{ exercise(id: "bench-press-barbell") { title type equipment primaryMuscleGroup isCustom } }');
+ok(r.body.data.exercise.title === 'Bench Press (Barbell)' && r.body.data.exercise.type === 'WEIGHT_REPS' && r.body.data.exercise.primaryMuscleGroup === 'CHEST' && !r.body.data.exercise.isCustom, 'gets a built-in exercise with enum values');
+r = await gql(`mutation($i: ExerciseInput!) { createExercise(input: $i) { id title type equipment secondaryMuscleGroups isCustom } }`,
+  { i: { title: 'Zercher Carry', type: 'WEIGHT_DISTANCE', equipment: 'BARBELL', primaryMuscleGroup: 'FULL_BODY', secondaryMuscleGroups: ['TRAPS', 'FULL_BODY'] } });
+const customEx = r.body.data?.createExercise?.id;
+ok(customEx && r.body.data.createExercise.isCustom && r.body.data.createExercise.secondaryMuscleGroups.join() === 'TRAPS', 'creates a custom exercise');
+r = await gql(`{ exercise(id: "${customEx}") { id } }`, undefined, { key: keyB }); ok(r.body.data.exercise === null, "B can't see A's custom exercise");
+r = await gql(`mutation { updateExercise(id: "bench-press-barbell", input: { title: "Mine" }) { id } }`); ok(code(r) === 'FORBIDDEN', "built-in exercises can't be changed");
+r = await gql(`mutation { updateExercise(id: "${customEx}", input: { title: "Hijack" }) { id } }`, undefined, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't change A's exercise");
+r = await gql(`mutation { createExercise(input: { title: "x", type: NOPE }) { id } }`); ok(r.status === 400, 'bad enum value -> 400');
 
 // ---- folders + routines
-r = await call('POST', '/routine_folders', { body: { routine_folder: { title: 'PPL' } } });
-ok(r.status === 201 && r.body.routine_folder.title === 'PPL', 'creates a folder');
-const folder = r.body.routine_folder.id;
-r = await call('POST', '/routines', { body: { routine: { title: 'Push A', folder_id: folder, exercises: [
-  { exercise_template_id: 'bench-press-barbell', rest_seconds: 180, notes: 'pause', sets: [{ type: 'warmup', weight_kg: 60, reps: 10 }, { type: 'normal', weight_kg: 100, rep_range: { start: 5, end: 8 } }] },
-] } } });
-ok(r.status === 201 && r.body.routine.folder_id === folder && r.body.routine.exercises[0].sets[1].reps === 5 && r.body.routine.exercises[0].rest_seconds === 180, 'creates a routine (rep_range.start -> reps)');
-const routine = r.body.routine.id;
-r = await call('GET', '/routines'); ok(r.body.routines.length === 1 && r.body.routines[0].exercises[0].title === 'Bench Press (Barbell)', 'lists routines with exercise titles');
-r = await call('POST', '/routines', { key: keyB, body: { routine: { title: 'Sneaky', folder_id: folder } } });
-ok(r.status === 201 && r.body.routine.folder_id === null, "B can't file a routine in A's folder");
-r = await call('GET', '/routine_folders', { key: keyB }); ok(r.body.routine_folders.length === 0, "B doesn't see A's folders");
+r = await gql(`mutation { createRoutineFolder(input: { title: "PPL" }) { id title index } }`);
+const folder = r.body.data.createRoutineFolder.id;
+ok(r.body.data.createRoutineFolder.title === 'PPL', 'creates a folder');
+r = await gql(`mutation($i: RoutineInput!) { createRoutine(input: $i) { id title folder { id title } exercises { restSeconds notes exercise { id } sets { type weightKg reps } } } }`,
+  { i: { title: 'Push A', folderId: folder, exercises: [{ exerciseId: 'bench-press-barbell', restSeconds: 180, notes: 'pause', sets: [{ type: 'WARMUP', weightKg: 60, reps: 10 }, { weightKg: 100, reps: 5 }] }] } });
+const routine = r.body.data?.createRoutine;
+ok(routine?.folder?.title === 'PPL' && routine.exercises[0].restSeconds === 180 && routine.exercises[0].sets[0].type === 'WARMUP', 'creates a routine; folder resolves');
+r = await gql(`mutation { createRoutine(input: { title: "Sneaky", folderId: "${folder}" }) { folderId folder { id } } }`, undefined, { key: keyB });
+ok(r.body.data.createRoutine.folderId === null && r.body.data.createRoutine.folder === null, "B can't file a routine in A's folder");
+r = await gql('{ routineFolders { totalCount } }', undefined, { key: keyB }); ok(r.body.data.routineFolders.totalCount === 0, "B doesn't see A's folders");
+r = await gql(`{ routine(id: "${routine.id}") { id } }`, undefined, { key: keyB }); ok(r.body.data.routine === null, "B can't read A's routine");
 
 // ---- workouts
-const workout = { workout: { title: 'Push Day', description: 'felt good', start_time: '2026-12-01T17:00:00Z', end_time: '2026-12-01T18:05:00Z', routine_id: routine, exercises: [
-  { exercise_template_id: 'bench-press-barbell', sets: [{ type: 'warmup', weight_kg: 60, reps: 10 }, { type: 'normal', weight_kg: 100, reps: 5, rpe: 8.5 }, { type: 'dropset', weight_kg: 80, reps: 8 }] },
-  { exercise_template_id: customEx, superset_id: 0, sets: [{ weight_kg: 80, distance_meters: 40 }] },
-] } };
-r = await call('POST', '/workouts', { body: workout });
-ok(r.status === 201, 'creates a workout: ' + JSON.stringify(r.body).slice(0, 120));
-const w = r.body.workout;
-ok(w.title === 'Push Day' && w.routine_id === routine && w.exercises.length === 2, 'workout fields round trip');
-ok(w.exercises[0].sets[1].rpe === 8.5 && w.exercises[0].sets[2].type === 'dropset', 'set type and rpe round trip');
-ok(w.exercises[1].sets[0].distance_meters === 40 && w.exercises[1].title === 'Zercher Carry', 'distance in meters, custom exercise title');
-r = await call('GET', '/workouts/' + w.id); ok(r.status === 200 && r.body.id === w.id, 'gets a workout');
-r = await call('GET', '/workouts/' + w.id, { key: keyB }); ok(r.status === 404, "B can't read A's workout");
-r = await call('PUT', '/workouts/' + w.id, { key: keyB, body: workout }); ok(r.status === 404, "B can't overwrite A's workout");
-r = await call('DELETE', '/workouts/' + w.id, { key: keyB }); ok(r.status === 404, "B can't delete A's workout");
-r = await call('POST', '/workouts', { key: keyB, body: workout }); ok(r.status === 400 && /unknown exercise/.test(r.body.error), "B can't log against A's custom exercise");
-r = await call('GET', '/workouts/count'); ok(r.body.workout_count === 1, 'count');
+const input = { title: 'Push Day', description: 'felt good', startTime: '2026-12-01T17:00:00Z', endTime: '2026-12-01T18:05:00Z', routineId: routine.id, exercises: [
+  { exerciseId: 'bench-press-barbell', sets: [{ type: 'WARMUP', weightKg: 60, reps: 10 }, { weightKg: 100, reps: 5, rpe: 8.5 }, { type: 'DROPSET', weightKg: 80, reps: 8 }] },
+  { exerciseId: customEx, supersetId: 0, sets: [{ weightKg: 80, distanceMeters: 40 }] },
+] };
+const W = `id title description startTime endTime durationSeconds volumeKg setCount routineId routine { title folder { title } }
+  exercises { index supersetId exercise { id title type } sets { index type weightKg reps distanceMeters rpe } }`;
+r = await gql(`mutation($i: WorkoutInput!) { createWorkout(input: $i) { ${W} } }`, { i: input });
+const w = r.body.data?.createWorkout;
+ok(!!w, 'creates a workout ' + (r.body.errors ? JSON.stringify(r.body.errors) : ''));
+ok(w.title === 'Push Day' && w.durationSeconds === 3900 && w.setCount === 4, 'workout fields, duration, set count');
+ok(w.volumeKg === 100 * 5 + 80 * 8 + 80 * 0, 'volume excludes warm-ups');
+ok(w.routine.title === 'Push A' && w.routine.folder.title === 'PPL', 'routine and its folder resolve');
+ok(w.exercises[0].sets[1].rpe === 8.5 && w.exercises[0].sets[2].type === 'DROPSET', 'set type and rpe');
+ok(w.exercises[1].sets[0].distanceMeters === 40 && w.exercises[1].exercise.title === 'Zercher Carry' && w.exercises[1].exercise.type === 'WEIGHT_DISTANCE', 'distance in meters, custom exercise resolves');
+r = await gql(`{ workout(id: "${w.id}") { id } }`, undefined, { key: keyB }); ok(r.body.data.workout === null, "B can't read A's workout");
+r = await gql(`mutation($i: WorkoutInput!) { updateWorkout(id: "${w.id}", input: $i) { id } }`, { i: input }, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't overwrite A's workout");
+r = await gql(`mutation { deleteWorkout(id: "${w.id}") }`, undefined, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't delete A's workout");
+r = await gql(`mutation($i: WorkoutInput!) { createWorkout(input: $i) { id } }`, { i: { ...input, routineId: null } }, { key: keyB });
+ok(code(r) === 'BAD_USER_INPUT' && /unknown exercise/.test(r.body.errors[0].message), "B can't log against A's custom exercise");
+r = await gql('{ workoutCount }'); ok(r.body.data.workoutCount === 1, 'workoutCount');
 const before = new Date(Date.now() - 1000).toISOString();
-r = await call('PUT', '/workouts/' + w.id, { body: { workout: { ...workout.workout, title: 'Push Day (edited)', exercises: [workout.workout.exercises[0]] } } });
-ok(r.status === 200 && r.body.workout.title === 'Push Day (edited)' && r.body.workout.exercises.length === 1, 'PUT replaces the workout');
-r = await call('GET', '/workouts?page=1&pageSize=10'); ok(r.body.page === 1 && r.body.page_count === 1 && r.body.workouts.length === 1, 'lists workouts');
-r = await call('POST', '/workouts', { body: { workout: { title: 'Bad', start_time: '2026-12-01T18:00:00Z', end_time: '2026-12-01T17:00:00Z' } } }); ok(r.status === 400, 'end before start -> 400');
-r = await call('POST', '/workouts', { body: { workout: { title: 'Bad', start_time: 'yesterday' } } }); ok(r.status === 400, 'bad date -> 400');
-r = await call('POST', '/workouts', { body: '{nope' }); ok(r.status === 400, 'invalid JSON -> 400');
-r = await call('POST', '/workouts', { body: { workout: { start_time: '2026-12-01T18:00:00Z', exercises: [{ exercise_template_id: 'bench-press-barbell', sets: [{ rpe: 14 }] }] } } }); ok(r.status === 400, 'rpe out of range -> 400');
-r = await call('GET', '/workouts/not-a-uuid'); ok(r.status === 404, 'bad id -> 404');
-r = await call('PATCH', '/workouts'); ok(r.status === 405, 'unsupported method -> 405');
-r = await call('DELETE', '/workouts/' + w.id); ok(r.status === 204, 'deletes a workout');
-r = await call('GET', '/workouts/' + w.id); ok(r.status === 404, 'deleted workout is gone');
-r = await call('GET', '/workouts/events?since=' + encodeURIComponent(before));
-ok(r.status === 200 && r.body.events.length === 1 && r.body.events[0].type === 'deleted' && r.body.events[0].id === w.id, 'events report the deletion');
-const sync = (await db.query('select deleted_at is not null d from workouts where id = $1', [w.id])).rows[0];
-ok(sync.d, 'delete is a soft delete, so the app syncs it away');
+r = await gql(`mutation($i: WorkoutInput!) { updateWorkout(id: "${w.id}", input: $i) { title exercises { index } } }`, { i: { ...input, title: 'Push Day (edited)', exercises: [input.exercises[0]] } });
+ok(r.body.data.updateWorkout.title === 'Push Day (edited)' && r.body.data.updateWorkout.exercises.length === 1, 'updateWorkout replaces it');
+r = await gql('{ workouts { page pageCount totalCount items { id } } }'); ok(r.body.data.workouts.totalCount === 1 && r.body.data.workouts.items.length === 1, 'lists workouts');
+r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-01T18:00:00Z", endTime: "2026-12-01T17:00:00Z" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'end before start');
+r = await gql(`mutation { createWorkout(input: { startTime: "yesterday" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'bad date');
+r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-01T18:00:00Z", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ rpe: 14 }] }] }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'rpe out of range');
+r = await gql('{ workout(id: "not-a-uuid") { id } }'); ok(r.body.data.workout === null, 'bad id -> null');
+r = await gql(`mutation { deleteWorkout(id: "${w.id}") }`); ok(r.body.data.deleteWorkout === true, 'deletes a workout');
+r = await gql(`{ workout(id: "${w.id}") { id } }`); ok(r.body.data.workout === null, 'deleted workout is gone');
+r = await gql(`query($s: DateTime!) { workoutEvents(since: $s) { totalCount items { type id deletedAt workout { id } } } }`, { s: before });
+const ev = r.body.data?.workoutEvents.items[0];
+ok(r.body.data?.workoutEvents.totalCount === 1 && ev.type === 'DELETED' && ev.id === w.id && ev.deletedAt, 'workoutEvents reports the deletion');
+ok((await db.query('select deleted_at is not null d from workouts where id = $1', [w.id])).rows[0].d, 'delete is a soft delete, so the app syncs it away');
 
 // ---- measurements
-r = await call('POST', '/body_measurements', { body: { date: '2026-12-05', weight_kg: 82.4, fat_percent: 14.2, waist_cm: 81 } });
-ok(r.status === 201 && r.body.body_measurement.date === '2026-12-05' && r.body.body_measurement.fat_percent === 14.2 && r.body.body_measurement.waist_cm === 81, 'creates a measurement');
-const meas = r.body.body_measurement.id;
-r = await call('GET', '/body_measurements', { key: keyB }); ok(r.body.body_measurements.length === 0, "B can't see A's measurements");
-r = await call('POST', '/body_measurements', { body: { date: '2026-12-05' } }); ok(r.status === 400, 'measurement without values -> 400');
-r = await call('PUT', '/body_measurements/' + meas, { body: { body_measurement: { date: '2026-12-05', weight_kg: 82.1 } } });
-ok(r.status === 200 && r.body.body_measurement.weight_kg === 82.1 && r.body.body_measurement.fat_percent === null, 'PUT replaces a measurement');
+r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05", weightKg: 82.4, bodyFatPercent: 14.2, waistCm: 81 }) { id date weightKg bodyFatPercent waistCm } }`);
+const m = r.body.data?.createBodyMeasurement;
+ok(m?.date === '2026-12-05' && m.bodyFatPercent === 14.2 && m.waistCm === 81, 'creates a measurement');
+r = await gql('{ bodyMeasurements { totalCount } }', undefined, { key: keyB }); ok(r.body.data.bodyMeasurements.totalCount === 0, "B can't see A's measurements");
+r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'measurement without values');
+r = await gql(`mutation { updateBodyMeasurement(id: "${m.id}", input: { date: "2026-12-05", weightKg: 82.1 }) { weightKg bodyFatPercent } }`);
+ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBodyMeasurement.bodyFatPercent === null, 'updateBodyMeasurement replaces it');
 
-// ---- the app's own sync sees API writes
-const pulled = (await db.query(`select count(*)::int n from routines where user_id = $1`, [A])).rows[0].n;
-ok(pulled === 1, 'API writes land in the same tables the app syncs from');
+// ---- errors never leak internals
+const leaky = createHandler({ rpc: async (fn, args) => { if (fn === 'api_workouts') throw new Error('connection to 10.0.0.5 refused'); return rpc(fn, args); }, log: () => {} });
+r = await (async () => { const res = await leaky(new Request('https://ironwood.test/api/graphql', { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': keyA }, body: JSON.stringify({ query: '{ workoutCount }' }) })); return { body: await res.json() }; })();
+ok(r.body.errors[0].message === 'internal error' && !JSON.stringify(r.body).includes('10.0.0.5'), 'unexpected errors are masked');
 
 // ---- revoked keys and rate limit
 await db.query(`update api_keys set revoked_at = now() where user_id = $1`, [B]);
-r = await call('GET', '/user/info', { key: keyB }); ok(r.status === 401, 'revoked key -> 401');
+r = await gql('{ me { id } }', undefined, { key: keyB }); ok(r.status === 401, 'revoked key -> 401');
 await db.query(`update api_usage set hits = $1`, [RATE_LIMIT_PER_MINUTE]);
-r = await call('GET', '/user/info'); ok(r.status === 429 && Number(r.headers.get('retry-after')) > 0, 'rate limited -> 429 with retry-after');
+r = await gql('{ me { id } }'); ok(r.status === 429 && Number(r.headers.get('retry-after')) > 0 && code(r) === 'RATE_LIMITED', 'rate limited -> 429');
 
 // ---- clients can't call the api_* functions directly
 let err = null;
@@ -153,3 +176,4 @@ const left = (await db.query(`select
   (select count(*) from exercises where owner_id = $1) + (select count(*) from measurements where user_id = $1) +
   (select count(*) from api_keys where user_id = $1) + (select count(*) from profiles where id = $1) as n`, [A])).rows[0].n;
 ok(Number(left) === 0, 'deleting the user removes all their data');
+ok(logged.length === 0, 'no unexpected server errors were logged' + (logged.length ? ': ' + logged.map(String).join('; ') : ''));

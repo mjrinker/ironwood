@@ -34,15 +34,17 @@ On iPhone, open the site in Safari, then Share → **Add to Home Screen**. Healt
 
 ## Public API
 
-`/api/v1`, documented at `/api/v1/docs` (OpenAPI at `/api/v1/openapi.json`). Create a key in the app under Settings → Account → API Keys and send it in an `api-key` header:
+A GraphQL API at `/api/graphql`. Opening that URL in a browser shows GraphiQL for exploring the schema and trying queries; `/api/graphql?sdl` returns the schema as text. Create a key in the app under Settings → Account → API Keys and send it in an `api-key` header:
 
 ```bash
-curl -H "api-key: iw_…" https://<your-domain>/api/v1/workouts?pageSize=5
+curl https://<your-domain>/api/graphql \
+  -H "api-key: iw_…" -H "content-type: application/json" \
+  -d '{"query": "{ workouts(pageSize: 5) { items { title startTime volumeKg exercises { exercise { title } sets { weightKg reps } } } } }"}'
 ```
 
-Workouts, routines, routine folders, exercise templates and body measurements can be listed, read, created, replaced and deleted, and `/workouts/events?since=` lists what changed. The JSON follows Hevy's public API where they overlap. Each key can only reach its owner's data plus the shared exercise library, and is limited to 120 requests a minute.
+Queries cover workouts (plus `workoutCount` and `workoutEvents(since:)` for syncing), routines, routine folders, exercises and body measurements; mutations create, update and delete each. A key can only reach its owner's data plus the shared exercise library. Limits: 120 requests a minute per key, 100 items per page, queries up to 8 levels deep and 1,000 fields.
 
-The functions are in `api/` (plain JavaScript, type-checked by `tsc`). All data access goes through `api_*` SQL functions that take the user id explicitly; `npm run test:db` runs the real handler against every migration in an in-memory Postgres.
+The function is in `api/` (plain JavaScript, type-checked by `tsc`). All data access goes through `api_*` SQL functions that take the user id explicitly; `npm run test:db` runs the real handler against every migration in an in-memory Postgres.
 
 ## Stack
 

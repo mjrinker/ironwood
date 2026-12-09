@@ -1,0 +1,361 @@
+// @ts-check
+// The Ironwood GraphQL schema. Served as text at /api/graphql?sdl.
+
+export const typeDefs = /* GraphQL */ `
+"""
+An ISO 8601 date and time, e.g. 2026-12-09T17:30:00Z.
+"""
+scalar DateTime
+
+"""
+A calendar date, e.g. 2026-12-09.
+"""
+scalar Date
+
+type Query {
+  "The owner of the API key."
+  me: User!
+
+  "Your workouts, newest first."
+  workouts(page: Int = 1, pageSize: Int = 10): WorkoutPage!
+  workout(id: ID!): Workout
+  workoutCount: Int!
+  """
+  Workouts changed or deleted after \`since\`, most recent change first.
+  Keep a copy in sync by storing the time of your last call and passing it next time.
+  """
+  workoutEvents(since: DateTime!, page: Int = 1, pageSize: Int = 10): WorkoutEventPage!
+
+  "Your routines, in the order the app shows them."
+  routines(page: Int = 1, pageSize: Int = 10): RoutinePage!
+  routine(id: ID!): Routine
+
+  routineFolders(page: Int = 1, pageSize: Int = 10): RoutineFolderPage!
+  routineFolder(id: ID!): RoutineFolder
+
+  "The built-in exercise library plus your custom exercises, by name."
+  exercises(page: Int = 1, pageSize: Int = 10): ExercisePage!
+  exercise(id: ID!): Exercise
+
+  "Your body measurements, newest first."
+  bodyMeasurements(page: Int = 1, pageSize: Int = 10): BodyMeasurementPage!
+  bodyMeasurement(id: ID!): BodyMeasurement
+}
+
+type Mutation {
+  createWorkout(input: WorkoutInput!): Workout!
+  "Replaces the workout: exercises and sets not in \`input\` are removed."
+  updateWorkout(id: ID!, input: WorkoutInput!): Workout!
+  deleteWorkout(id: ID!): Boolean!
+
+  createRoutine(input: RoutineInput!): Routine!
+  "Replaces the routine: exercises and sets not in \`input\` are removed."
+  updateRoutine(id: ID!, input: RoutineInput!): Routine!
+  deleteRoutine(id: ID!): Boolean!
+
+  createRoutineFolder(input: RoutineFolderInput!): RoutineFolder!
+  updateRoutineFolder(id: ID!, input: RoutineFolderInput!): RoutineFolder!
+  "Deletes the folder. Its routines stay, unfiled."
+  deleteRoutineFolder(id: ID!): Boolean!
+
+  createExercise(input: ExerciseInput!): Exercise!
+  "Only your custom exercises can be changed."
+  updateExercise(id: ID!, input: ExerciseInput!): Exercise!
+
+  createBodyMeasurement(input: BodyMeasurementInput!): BodyMeasurement!
+  "Replaces the measurement: values not in \`input\` are cleared."
+  updateBodyMeasurement(id: ID!, input: BodyMeasurementInput!): BodyMeasurement!
+  deleteBodyMeasurement(id: ID!): Boolean!
+}
+
+type User {
+  id: ID!
+  name: String!
+  createdAt: DateTime!
+}
+
+# ---------------------------------------------------------------- workouts
+
+type Workout {
+  id: ID!
+  title: String!
+  description: String!
+  startTime: DateTime!
+  endTime: DateTime!
+  durationSeconds: Int!
+  "The routine this workout was started from, if it still exists."
+  routine: Routine
+  routineId: ID
+  exercises: [WorkoutExercise!]!
+  "Total weight × reps over completed sets, in kilograms. Warm-up sets are excluded."
+  volumeKg: Float!
+  setCount: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type WorkoutExercise {
+  index: Int!
+  exercise: Exercise!
+  notes: String!
+  "Exercises sharing a superset id are done back to back."
+  supersetId: Int
+  restSeconds: Int!
+  sets: [ExerciseSet!]!
+}
+
+type ExerciseSet {
+  index: Int!
+  type: SetType!
+  weightKg: Float
+  reps: Int
+  distanceMeters: Float
+  durationSeconds: Int
+  "Rate of perceived exertion, 1–10."
+  rpe: Float
+}
+
+enum SetType {
+  NORMAL
+  WARMUP
+  DROPSET
+  FAILURE
+}
+
+type WorkoutPage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [Workout!]!
+}
+
+enum WorkoutEventType {
+  UPDATED
+  DELETED
+}
+
+type WorkoutEvent {
+  type: WorkoutEventType!
+  id: ID!
+  "Set when type is UPDATED."
+  workout: Workout
+  "Set when type is DELETED."
+  deletedAt: DateTime
+}
+
+type WorkoutEventPage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [WorkoutEvent!]!
+}
+
+input WorkoutInput {
+  title: String
+  description: String
+  startTime: DateTime!
+  "Defaults to startTime."
+  endTime: DateTime
+  routineId: ID
+  exercises: [ExerciseEntryInput!]
+}
+
+input ExerciseEntryInput {
+  "An id from \`exercises\`, e.g. bench-press-barbell."
+  exerciseId: ID!
+  notes: String
+  supersetId: Int
+  restSeconds: Int
+  sets: [ExerciseSetInput!]
+}
+
+input ExerciseSetInput {
+  type: SetType = NORMAL
+  weightKg: Float
+  reps: Int
+  distanceMeters: Float
+  durationSeconds: Int
+  rpe: Float
+}
+
+# ---------------------------------------------------------------- routines
+
+type Routine {
+  id: ID!
+  title: String!
+  notes: String!
+  folder: RoutineFolder
+  folderId: ID
+  "Position in the app's list."
+  index: Int!
+  "Sets here are targets."
+  exercises: [WorkoutExercise!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type RoutinePage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [Routine!]!
+}
+
+input RoutineInput {
+  title: String!
+  notes: String
+  folderId: ID
+  index: Int
+  exercises: [ExerciseEntryInput!]
+}
+
+type RoutineFolder {
+  id: ID!
+  title: String!
+  index: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type RoutineFolderPage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [RoutineFolder!]!
+}
+
+input RoutineFolderInput {
+  title: String!
+  index: Int
+}
+
+# ---------------------------------------------------------------- exercises
+
+type Exercise {
+  "Built-in exercises have readable ids like bench-press-barbell; custom ones are UUIDs."
+  id: ID!
+  title: String!
+  type: ExerciseType!
+  equipment: Equipment!
+  primaryMuscleGroup: MuscleGroup!
+  secondaryMuscleGroups: [MuscleGroup!]!
+  isCustom: Boolean!
+}
+
+enum ExerciseType {
+  WEIGHT_REPS
+  REPS_ONLY
+  WEIGHTED_BODYWEIGHT
+  ASSISTED_BODYWEIGHT
+  DURATION
+  WEIGHT_DURATION
+  DISTANCE_DURATION
+  WEIGHT_DISTANCE
+}
+
+enum Equipment {
+  NONE
+  BARBELL
+  DUMBBELL
+  KETTLEBELL
+  MACHINE
+  CABLE
+  PLATE
+  BAND
+  SUSPENSION
+  OTHER
+}
+
+enum MuscleGroup {
+  ABDOMINALS
+  ABDUCTORS
+  ADDUCTORS
+  BICEPS
+  CALVES
+  CARDIO
+  CHEST
+  FOREARMS
+  FULL_BODY
+  GLUTES
+  HAMSTRINGS
+  LATS
+  LOWER_BACK
+  NECK
+  QUADRICEPS
+  SHOULDERS
+  TRAPS
+  TRICEPS
+  UPPER_BACK
+  OTHER
+}
+
+type ExercisePage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [Exercise!]!
+}
+
+input ExerciseInput {
+  title: String!
+  type: ExerciseType = WEIGHT_REPS
+  equipment: Equipment = NONE
+  primaryMuscleGroup: MuscleGroup = OTHER
+  secondaryMuscleGroups: [MuscleGroup!] = []
+}
+
+# ---------------------------------------------------------------- measurements
+
+type BodyMeasurement {
+  id: ID!
+  date: Date!
+  measuredAt: DateTime!
+  weightKg: Float
+  bodyFatPercent: Float
+  neckCm: Float
+  shouldersCm: Float
+  chestCm: Float
+  leftBicepCm: Float
+  rightBicepCm: Float
+  leftForearmCm: Float
+  rightForearmCm: Float
+  abdomenCm: Float
+  waistCm: Float
+  hipsCm: Float
+  leftThighCm: Float
+  rightThighCm: Float
+  leftCalfCm: Float
+  rightCalfCm: Float
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type BodyMeasurementPage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [BodyMeasurement!]!
+}
+
+input BodyMeasurementInput {
+  "Give either measuredAt or date. Defaults to now."
+  measuredAt: DateTime
+  date: Date
+  weightKg: Float
+  bodyFatPercent: Float
+  neckCm: Float
+  shouldersCm: Float
+  chestCm: Float
+  leftBicepCm: Float
+  rightBicepCm: Float
+  leftForearmCm: Float
+  rightForearmCm: Float
+  abdomenCm: Float
+  waistCm: Float
+  hipsCm: Float
+  leftThighCm: Float
+  rightThighCm: Float
+  leftCalfCm: Float
+  rightCalfCm: Float
+}
+`;

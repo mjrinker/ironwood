@@ -1,6 +1,1 @@
-{
-  "rewrites": [
-    { "source": "/api/v1/:path*", "destination": "/api/v1?path=:path*" },
-    { "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }
-  ]
-}
+{ "rewrites": [{ "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }] }
