@@ -72,13 +72,13 @@ export function ExercisePicker({
     <div className="fullscreen">
       <header className="nav">
         <div className="nav-l">
-          <button className="nav-btn blue" onClick={onClose}>
+          <button className="nav-btn accent" onClick={onClose}>
             Cancel
           </button>
         </div>
         <div className="nav-title">{title}</div>
         <div className="nav-r">
-          <button className="nav-btn blue" onClick={() => setCreating(true)}>
+          <button className="nav-btn accent" onClick={() => setCreating(true)}>
             Create
           </button>
         </div>
@@ -131,7 +131,7 @@ export function ExercisePicker({
           All Equipment
         </button>
         {(Object.keys(EQUIPMENT_LABEL) as Equipment[]).map((k) => (
-          <button key={k} className="sheet-item" onClick={() => (setEq(k), setSheet(null))} style={k === eq ? { color: 'var(--blue)', fontWeight: 600 } : undefined}>
+          <button key={k} className="sheet-item" onClick={() => (setEq(k), setSheet(null))} style={k === eq ? { color: 'var(--accent)', fontWeight: 600 } : undefined}>
             {EQUIPMENT_LABEL[k]}
           </button>
         ))}
@@ -141,7 +141,7 @@ export function ExercisePicker({
           All Muscles
         </button>
         {(Object.keys(MUSCLE_LABEL) as Muscle[]).map((k) => (
-          <button key={k} className="sheet-item" onClick={() => (setMu(k), setSheet(null))} style={k === mu ? { color: 'var(--blue)', fontWeight: 600 } : undefined}>
+          <button key={k} className="sheet-item" onClick={() => (setMu(k), setSheet(null))} style={k === mu ? { color: 'var(--accent)', fontWeight: 600 } : undefined}>
             {MUSCLE_LABEL[k]}
           </button>
         ))}

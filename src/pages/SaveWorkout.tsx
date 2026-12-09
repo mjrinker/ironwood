@@ -81,7 +81,7 @@ export function SaveWorkout() {
       <div className="stats-strip" style={{ borderBottom: 0 }}>
         <div>
           <div className="k">Duration</div>
-          <div className="v blue">{fmtDuration((minutes ?? 0) * 60)}</div>
+          <div className="v accent">{fmtDuration((minutes ?? 0) * 60)}</div>
         </div>
         <div>
           <div className="k">Volume</div>
@@ -100,7 +100,7 @@ export function SaveWorkout() {
             type="datetime-local"
             value={toLocalInput(start)}
             onChange={(e) => e.target.value && setStart(new Date(e.target.value).getTime())}
-            style={{ border: 0, background: 'none', color: 'var(--blue)', fontSize: 15, textAlign: 'right' }}
+            style={{ border: 0, background: 'none', color: 'var(--accent)', fontSize: 15, textAlign: 'right' }}
           />
         </label>
         <label className="list-row">

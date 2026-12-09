@@ -53,7 +53,7 @@ export function EditWorkout() {
     <div className="page no-tabs">
       <header className="nav">
         <div className="nav-l">
-          <button className="nav-btn blue" onClick={() => nav(-1)}>
+          <button className="nav-btn accent" onClick={() => nav(-1)}>
             Cancel
           </button>
         </div>
@@ -72,7 +72,7 @@ export function EditWorkout() {
             type="datetime-local"
             value={toLocalInput(start)}
             onChange={(e) => e.target.value && setStart(new Date(e.target.value).getTime())}
-            style={{ border: 0, background: 'none', color: 'var(--blue)', fontSize: 15, textAlign: 'right' }}
+            style={{ border: 0, background: 'none', color: 'var(--accent)', fontSize: 15, textAlign: 'right' }}
           />
         </label>
         <label className="list-row">

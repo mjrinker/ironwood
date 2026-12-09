@@ -9,7 +9,7 @@ import { ExAvatar } from './ui';
 export function UserAvatar({ size = 40 }: { size?: number }) {
   const name = useSettings((s) => s.name);
   return (
-    <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: 'var(--blue)', color: '#fff' }}>
+    <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: 'var(--accent)', color: 'var(--on-accent)' }}>
       {(name.trim()[0] ?? 'Y').toUpperCase()}
     </div>
   );

@@ -72,7 +72,7 @@ export function RoutineEditor() {
     <div className="page no-tabs">
       <header className="nav">
         <div className="nav-l">
-          <button className="nav-btn blue" onClick={cancel}>
+          <button className="nav-btn accent" onClick={cancel}>
             Cancel
           </button>
         </div>

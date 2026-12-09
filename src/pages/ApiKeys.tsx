@@ -77,7 +77,7 @@ export function ApiKeys() {
         back
         title="API Keys"
         right={
-          <button className="nav-btn blue" onClick={() => setCreating(true)} disabled={(keys?.length ?? 0) >= 10}>
+          <button className="nav-btn accent" onClick={() => setCreating(true)} disabled={(keys?.length ?? 0) >= 10}>
             <Icon name="plus" />
           </button>
         }
@@ -126,7 +126,7 @@ export function ApiKeys() {
         <pre className="code" onClick={() => copy(EXAMPLE)}>
           {EXAMPLE}
         </pre>
-        <a className="blue" href="/api/graphql" target="_blank" rel="noreferrer">
+        <a className="accent" href="/api/graphql" target="_blank" rel="noreferrer">
           Open the API explorer
         </a>
       </div>

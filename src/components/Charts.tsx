@@ -58,7 +58,7 @@ export function BarChart({ data, format = shortNum, onSelect }: { data: Point[];
           return (
             <g key={i} onClick={() => pick(i)} style={{ cursor: 'pointer' }}>
               <rect x={PAD_L + slot * i} y={0} width={slot} height={H} fill="transparent" />
-              <rect x={x} y={H - PAD_B - h} width={bw} height={h} rx={3} fill="var(--blue)" opacity={sel == null || on ? 1 : 0.35} />
+              <rect x={x} y={H - PAD_B - h} width={bw} height={h} rx={3} fill="var(--accent)" opacity={sel == null || on ? 1 : 0.35} />
               {(data.length <= 8 || i % Math.ceil(data.length / 6) === 0) && (
                 <text x={x + bw / 2} y={H - 4} textAnchor="middle">
                   {d.label}
@@ -119,9 +119,9 @@ export function LineChart({ data, format = shortNum }: { data: Point[]; format?:
             </g>
           );
         })}
-        <path d={path} fill="none" stroke="var(--blue)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={path} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         {data.map((d, i) => (
-          <circle key={i} cx={x(i)} cy={y(d.value)} r={i === cur ? 4 : data.length > 30 ? 0 : 2.5} fill={i === cur ? 'var(--blue)' : 'var(--bg)'} stroke="var(--blue)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          <circle key={i} cx={x(i)} cy={y(d.value)} r={i === cur ? 4 : data.length > 30 ? 0 : 2.5} fill={i === cur ? 'var(--accent)' : 'var(--bg)'} stroke="var(--accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         ))}
         <text x={x(0)} y={H - 3}>
           {data[0].label}

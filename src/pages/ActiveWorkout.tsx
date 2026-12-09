@@ -106,7 +106,7 @@ export function ActiveWorkout() {
       <div className="stats-strip">
         <div>
           <div className="k">Duration</div>
-          <div className="v blue">{fmtDuration(elapsed, true)}</div>
+          <div className="v accent">{fmtDuration(elapsed, true)}</div>
         </div>
         <div>
           <div className="k">Volume</div>

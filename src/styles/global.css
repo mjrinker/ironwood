@@ -1,21 +1,23 @@
 :root {
-  --blue: #1d83ea;
-  --blue-press: #1670cc;
+  /* Taken from the icon: oiled wood on an espresso ground. */
+  --accent: #9a5b33;
+  --accent-press: #844c29;
+  --on-accent: #ffffff;
   --green: #3fb950;
-  --red: #e5484d;
-  --amber: #e9a23b;
+  --red: #d9443f;
+  --amber: #d99a3b;
   --violet: #8b6cf0;
 
-  --bg: #ffffff;
-  --bg-2: #f4f4f5;
-  --bg-3: #e9e9eb;
-  --row-done: #e3f4e5;
-  --text: #121212;
-  --text-2: #6d6d72;
-  --text-3: #a1a1a6;
-  --line: #e6e6e8;
-  --sheet: #ffffff;
-  --scrim: rgba(0, 0, 0, 0.4);
+  --bg: #fdfbf9;
+  --bg-2: #f4efea;
+  --bg-3: #e9e1d9;
+  --row-done: #e4f2e2;
+  --text: #1c1611;
+  --text-2: #75685d;
+  --text-3: #aa9e93;
+  --line: #e9e2da;
+  --sheet: #fdfbf9;
+  --scrim: rgba(28, 22, 17, 0.45);
 
   --tab-h: 56px;
   --nav-h: 48px;
@@ -25,15 +27,18 @@
 }
 
 :root[data-theme='dark'] {
-  --bg: #121212;
-  --bg-2: #1e1e1e;
-  --bg-3: #2a2a2a;
-  --row-done: #19341f;
-  --text: #f2f2f2;
-  --text-2: #999a9e;
-  --text-3: #626266;
-  --line: #262626;
-  --sheet: #1e1e1e;
+  --accent: #c98d61;
+  --accent-press: #b57b51;
+  --on-accent: #1c1611;
+  --bg: #17120e;
+  --bg-2: #221a14;
+  --bg-3: #2e241c;
+  --row-done: #1d3320;
+  --text: #f3ece5;
+  --text-2: #a8998c;
+  --text-3: #6e6157;
+  --line: #2b221b;
+  --sheet: #221a14;
   --scrim: rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
@@ -145,12 +150,12 @@ a {
   color: var(--text);
   font-size: 16px;
 }
-.nav-btn.blue {
-  color: var(--blue);
+.nav-btn.accent {
+  color: var(--accent);
 }
 .nav-btn.fill {
-  background: var(--blue);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   height: 32px;
   padding: 0 16px;
@@ -249,7 +254,7 @@ a {
   font-variant-numeric: tabular-nums;
 }
 .mini-bar .resume {
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 600;
   font-size: 14px;
   padding: 6px 4px;
@@ -278,8 +283,8 @@ a {
   filter: brightness(0.92);
 }
 .btn.primary {
-  background: var(--blue);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .btn.secondary {
   background: var(--bg-2);
@@ -289,8 +294,8 @@ a {
   background: var(--bg-2);
   color: var(--red);
 }
-.btn.ghost-blue {
-  color: var(--blue);
+.btn.ghost-accent {
+  color: var(--accent);
 }
 .btn.google {
   background: #fff;
@@ -325,8 +330,8 @@ a {
 .faint {
   color: var(--text-3);
 }
-.blue {
-  color: var(--blue);
+.accent {
+  color: var(--accent);
 }
 .red {
   color: var(--red);
@@ -376,13 +381,13 @@ a {
   color: var(--text-3);
 }
 .list-row.selected {
-  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .list-row .sel-bar {
   width: 3px;
   align-self: stretch;
   border-radius: 2px;
-  background: var(--blue);
+  background: var(--accent);
   margin: -8px 0 -8px -16px;
 }
 
@@ -484,8 +489,8 @@ textarea.field {
   gap: 6px;
 }
 .chip.on {
-  background: var(--blue);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .seg {
@@ -534,7 +539,7 @@ textarea.field {
   transition: transform 0.18s;
 }
 .toggle.on {
-  background: var(--green);
+  background: var(--accent);
 }
 .toggle.on::after {
   transform: translateX(20px);
@@ -611,8 +616,8 @@ textarea.field {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.stats-strip .v.blue {
-  color: var(--blue);
+.stats-strip .v.accent {
+  color: var(--accent);
 }
 
 .ex-block {
@@ -643,7 +648,7 @@ textarea.field {
   min-width: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--blue);
+  color: var(--accent);
   text-align: left;
   line-height: 1.25;
 }
@@ -671,7 +676,7 @@ textarea.field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--blue);
+  color: var(--accent);
   font-size: 14px;
   padding: 6px 16px 8px;
 }
@@ -803,7 +808,7 @@ textarea.field {
   font-weight: 600;
 }
 .cell-input:focus {
-  box-shadow: inset 0 0 0 1.5px var(--blue);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .chk {
   width: 30px;
@@ -854,7 +859,7 @@ textarea.field {
 }
 .rest-bar .fill {
   height: 100%;
-  background: var(--blue);
+  background: var(--accent);
   transition: width 0.25s linear;
 }
 .rest-bar .row {
@@ -880,8 +885,8 @@ textarea.field {
   width: 64px;
   height: 36px;
   border-radius: 8px;
-  background: var(--blue);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -1034,7 +1039,7 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 .picker-list button.on {
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 600;
   background: var(--bg-2);
 }
@@ -1247,8 +1252,8 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 .cal-day.on {
-  background: var(--blue);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 .cal-day.today {
@@ -1272,7 +1277,7 @@ textarea.field {
 }
 .hbar .bar div {
   height: 100%;
-  background: var(--blue);
+  background: var(--accent);
   border-radius: 5px;
 }
 .hbar .n {

@@ -62,7 +62,7 @@ export function Measurements() {
         back
         title="Measures"
         right={
-          <button className="nav-btn blue" onClick={() => setEditing({ id: uid(), date: Date.now(), values: {} })}>
+          <button className="nav-btn accent" onClick={() => setEditing({ id: uid(), date: Date.now(), values: {} })}>
             <Icon name="plus" />
           </button>
         }
@@ -137,7 +137,7 @@ export function Measurements() {
                 type="datetime-local"
                 value={toLocalInput(editing.date)}
                 onChange={(e) => e.target.value && setEditing({ ...editing, date: new Date(e.target.value).getTime() })}
-                style={{ border: 0, background: 'none', color: 'var(--blue)', fontSize: 15 }}
+                style={{ border: 0, background: 'none', color: 'var(--accent)', fontSize: 15 }}
               />
             </label>
             {KEYS.map((k) => (

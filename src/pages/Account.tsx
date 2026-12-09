@@ -132,7 +132,7 @@ export function Account() {
         </button>
       </div>
       <div className="pad" style={{ marginTop: 12 }}>
-        <button className="btn ghost-blue sm" style={{ color: 'var(--red)' }} onClick={deleteAccount}>
+        <button className="btn ghost-accent sm" style={{ color: 'var(--red)' }} onClick={deleteAccount}>
           Delete Account
         </button>
       </div>

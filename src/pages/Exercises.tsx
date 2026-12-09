@@ -29,7 +29,7 @@ export function Exercises() {
         back
         title="Exercises"
         right={
-          <button className="nav-btn blue" onClick={() => setCreating(true)}>
+          <button className="nav-btn accent" onClick={() => setCreating(true)}>
             Create
           </button>
         }

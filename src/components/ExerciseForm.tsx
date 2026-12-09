@@ -56,7 +56,7 @@ export function ExerciseForm({
       <button
         key={String(k)}
         className="sheet-item"
-        style={k === cur ? { color: 'var(--blue)', fontWeight: 600 } : undefined}
+        style={k === cur ? { color: 'var(--accent)', fontWeight: 600 } : undefined}
         onClick={() => {
           set(k);
           setSheet(null);
@@ -70,13 +70,13 @@ export function ExerciseForm({
     <div className="fullscreen" style={{ zIndex: 55 }}>
       <header className="nav">
         <div className="nav-l">
-          <button className="nav-btn blue" onClick={onClose}>
+          <button className="nav-btn accent" onClick={onClose}>
             Cancel
           </button>
         </div>
         <div className="nav-title">{existing ? 'Edit Exercise' : 'Create Exercise'}</div>
         <div className="nav-r">
-          <button className="nav-btn blue" style={{ fontWeight: 600, opacity: name.trim() && primary ? 1 : 0.4 }} onClick={save}>
+          <button className="nav-btn accent" style={{ fontWeight: 600, opacity: name.trim() && primary ? 1 : 0.4 }} onClick={save}>
             Save
           </button>
         </div>
@@ -113,7 +113,7 @@ export function ExerciseForm({
             return (
               <button key={k} className="sheet-item" onClick={() => setSecondary((s) => (on ? s.filter((x) => x !== k) : [...s, k]))}>
                 <span style={{ flex: 1 }}>{l}</span>
-                {on && <Icon name="check" className="blue" />}
+                {on && <Icon name="check" className="accent" />}
               </button>
             );
           })}
