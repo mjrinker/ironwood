@@ -7,7 +7,10 @@ export default defineConfig(({ mode }) => {
   // Only these two values reach the browser. Never switch this to an env prefix:
   // SUPABASE_SECRET_KEY lives in the same environment and must stay server-side.
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
-  const supabaseUrl = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || '';
+  // Keep only the origin: a URL copied with /rest/v1/ on the end would send sign-in to
+  // the REST API instead of Auth ("No API key found in request").
+  const rawUrl = (env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  const supabaseUrl = rawUrl ? new URL(rawUrl).origin : '';
   const supabaseKey =
     env.SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
