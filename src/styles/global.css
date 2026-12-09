@@ -292,6 +292,12 @@ a {
 .btn.ghost-blue {
   color: var(--blue);
 }
+.btn.google {
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #dadce0;
+  gap: 10px;
+}
 .btn.sm {
   height: 34px;
   font-size: 14px;

@@ -30,6 +30,8 @@ Vercel, with three environment variables on the project:
 
 Without them the app still works, storing everything on the device. The database schema lives in `supabase/migrations`; see `supabase/README.md`.
 
+Sign-in is Google only. In Supabase, enable the Google provider (Authentication → Sign In / Providers) with a Google OAuth web client whose redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Under Authentication → URL Configuration, set the Site URL to the app's address and add `https://<your-domain>/**` (and `http://localhost:5173/**` for development) to the Redirect URLs.
+
 On iPhone, open the site in Safari, then Share → **Add to Home Screen**. Health sync and keeping the screen awake need the installed version.
 
 ## Public API

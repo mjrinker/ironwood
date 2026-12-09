@@ -7,9 +7,10 @@ export const supabase: SupabaseClient | null =
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          // We sign in with a typed code, not a link, so nothing to read from the URL.
-          // (A link would open in Safari, not in the installed app.)
-          detectSessionInUrl: false,
+          // Google sign-in redirects back with ?code=…, which is exchanged for a session
+          // using the PKCE verifier this tab stored before it left.
+          flowType: 'pkce',
+          detectSessionInUrl: true,
           storageKey: 'ironwood-auth',
         },
       })

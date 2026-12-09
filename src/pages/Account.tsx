@@ -141,29 +141,25 @@ export function Account() {
 }
 
 function SignIn() {
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [step, setStep] = useState<'email' | 'code'>('email');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // Errors from Google or Supabase come back on the redirect URL.
+  const [err, setErr] = useState<string | null>(() => {
+    const q = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+    return q.get('error_description') || q.get('error');
+  });
 
-  const send = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address');
+  const google = async () => {
     setBusy(true);
     setErr(null);
-    const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    setStep('code');
-  };
-
-  const verify = async () => {
-    setBusy(true);
-    setErr(null);
-    const { error } = await supabase!.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    toast('Signed in');
+    const { error } = await supabase!.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${location.origin}/account` },
+    });
+    // On success the page navigates away to Google.
+    if (error) {
+      setBusy(false);
+      setErr(error.message);
+    }
   };
 
   return (
@@ -177,51 +173,28 @@ function SignIn() {
         </p>
       </div>
 
-      {step === 'email' ? (
-        <div className="pad stack" style={{ marginTop: 18 }}>
-          <input
-            className="field"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && send()}
-          />
-          <button className="btn primary" disabled={busy} onClick={send}>
-            {busy ? 'Sending…' : 'Email me a code'}
-          </button>
-        </div>
-      ) : (
-        <div className="pad stack" style={{ marginTop: 18 }}>
-          <p className="muted center" style={{ margin: '0 0 4px', fontSize: 14 }}>
-            We sent a code to <b style={{ color: 'var(--text)' }}>{email}</b>.
-          </p>
-          <input
-            className="field center"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder="Code"
-            maxLength={10}
-            style={{ fontSize: 22, letterSpacing: 4, fontWeight: 600 }}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            onKeyDown={(e) => e.key === 'Enter' && verify()}
-          />
-          <button className="btn primary" disabled={busy || code.length < 6} onClick={verify}>
-            {busy ? 'Checking…' : 'Sign In'}
-          </button>
-          <button className="btn ghost-blue sm" onClick={() => (setStep('email'), setCode(''), setErr(null))}>
-            Use a different email
-          </button>
-        </div>
-      )}
+      <div className="pad stack" style={{ marginTop: 18 }}>
+        <button className="btn google" disabled={busy} onClick={google}>
+          <GoogleLogo />
+          {busy ? 'Opening Google…' : 'Continue with Google'}
+        </button>
+      </div>
       {err && (
         <p className="pad red center" style={{ fontSize: 14 }}>
           {err}
         </p>
       )}
     </div>
+  );
+}
+
+function GoogleLogo() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.94 23.94 0 0 0 0 24c0 3.77.9 7.35 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }
