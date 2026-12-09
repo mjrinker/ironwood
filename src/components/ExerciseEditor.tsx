@@ -1,0 +1,429 @@
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { fieldsFor, weightHeader, type Field } from '../lib/fields';
+import { fmtClock, fmtRest, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
+import { newSet, newWorkoutExercise, nextSupersetId } from '../lib/ops';
+import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
+import { bestOf, isCounted, matchPrevious, previousSets, recordKeysFor, setMetric, workingSetNumber } from '../lib/stats';
+import { unlockAudio } from '../lib/device';
+import { useSettings } from '../store/settings';
+import type { Exercise, SetType, Workout, WorkoutExercise, WSet } from '../types';
+import { ExercisePicker } from './ExercisePicker';
+import { Icon } from './Icon';
+import { actionSheet, ExAvatar, NumInput, Sheet, toast } from './ui';
+
+export type EditorMode = 'log' | 'routine' | 'edit';
+type Updater = (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
+
+export const SS_COLORS = ['#8b6cf0', '#e9a23b', '#26a69a', '#e5689a', '#4f9cf0'];
+
+const REST_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 135, 150, 165, 180, 210, 240, 270, 300, 360, 420, 480, 540, 600];
+
+export function ExerciseEditor({
+  exercises,
+  update,
+  mode,
+  history,
+  exMap,
+  before = Infinity,
+  onSetCompleted,
+}: {
+  exercises: WorkoutExercise[];
+  update: Updater;
+  mode: EditorMode;
+  history: Workout[];
+  exMap: Map<string, Exercise>;
+  before?: number;
+  onSetCompleted?: (we: WorkoutExercise, list: WorkoutExercise[]) => void;
+}) {
+  const settings = useSettings();
+  const nav = useNavigate();
+  const [picker, setPicker] = useState<{ kind: 'add' } | { kind: 'replace'; id: string } | null>(null);
+  const [restFor, setRestFor] = useState<string | null>(null);
+  const [reorder, setReorder] = useState(false);
+
+  const mapEx = (id: string, fn: (we: WorkoutExercise) => WorkoutExercise) => update((list) => list.map((we) => (we.id === id ? fn(we) : we)));
+
+  const addExercises = (picked: Exercise[]) => {
+    update((list) => [...list, ...picked.map((ex) => newWorkoutExercise(ex, settings.defaultRest, mode === 'log' ? 1 : 3))]);
+    setPicker(null);
+  };
+
+  const exerciseMenu = (we: WorkoutExercise, ex?: Exercise) => {
+    const others = exercises.filter((o) => o.id !== we.id);
+    actionSheet(
+      [
+        { label: 'Reorder Exercises', icon: 'reorder', onClick: () => setReorder(true) },
+        { label: 'Replace Exercise', icon: 'swap', onClick: () => setPicker({ kind: 'replace', id: we.id }) },
+        we.supersetId != null
+          ? { label: 'Remove From Superset', icon: 'link', onClick: () => mapEx(we.id, (w) => ({ ...w, supersetId: null })) }
+          : {
+              label: 'Add To Superset',
+              icon: 'link',
+              onClick: () => {
+                if (!others.length) return toast('Add another exercise first');
+                actionSheet(
+                  others.map((o) => ({
+                    label: exMap.get(o.exerciseId)?.name ?? 'Exercise',
+                    onClick: () =>
+                      update((list) => {
+                        const id = o.supersetId ?? nextSupersetId(list);
+                        return list.map((x) => (x.id === we.id || x.id === o.id ? { ...x, supersetId: id } : x));
+                      }),
+                  })),
+                  'Superset with',
+                );
+              },
+            },
+        ...(ex ? [{ label: 'Exercise Details', icon: 'info' as const, onClick: () => nav(`/exercise/${ex.id}`) }] : []),
+        { label: 'Remove Exercise', icon: 'x', danger: true, onClick: () => update((list) => list.filter((x) => x.id !== we.id)) },
+      ],
+      ex?.name,
+    );
+  };
+
+  // Superset colour is by order of first appearance, so it's stable while editing.
+  const ssOrder: number[] = [];
+  for (const we of exercises) if (we.supersetId != null && !ssOrder.includes(we.supersetId)) ssOrder.push(we.supersetId);
+
+  return (
+    <>
+      {exercises.map((we) => {
+        const ex = exMap.get(we.exerciseId);
+        const ssIdx = we.supersetId != null ? ssOrder.indexOf(we.supersetId) : -1;
+        return (
+          <section
+            key={we.id}
+            className={'ex-block' + (ssIdx >= 0 ? ' superset' : '')}
+            style={ssIdx >= 0 ? ({ '--ss': SS_COLORS[ssIdx % SS_COLORS.length] } as CSSProperties) : undefined}
+          >
+            <div className="ex-head">
+              <ExAvatar ex={ex} />
+              <button className="ex-name" onClick={() => ex && nav(`/exercise/${ex.id}`)}>
+                {ssIdx >= 0 && <span className="ex-ss-label">Superset {String.fromCharCode(65 + ssIdx)}</span>}
+                {ex?.name ?? 'Unknown exercise'}
+              </button>
+              <button className="nav-btn" onClick={() => exerciseMenu(we, ex)} aria-label="Exercise options">
+                <Icon name="more" />
+              </button>
+            </div>
+            <AutoNotes value={we.notes} onChange={(notes) => mapEx(we.id, (w) => ({ ...w, notes }))} />
+            <button className="rest-link" onClick={() => setRestFor(we.id)}>
+              <Icon name="timer" size={18} />
+              Rest Timer: {fmtRest(we.restSec)}
+            </button>
+            {ex && (
+              <SetTable
+                we={we}
+                ex={ex}
+                mode={mode}
+                history={history}
+                before={before}
+                onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
+                onCompleted={(sets) => {
+                  let nextList: WorkoutExercise[] = [];
+                  update((list) => (nextList = list.map((x) => (x.id === we.id ? { ...x, sets } : x))));
+                  onSetCompleted?.({ ...we, sets }, nextList);
+                }}
+              />
+            )}
+            <button
+              className="btn secondary sm add-set"
+              onClick={() => mapEx(we.id, (w) => ({ ...w, sets: [...w.sets, { ...newSet(w.sets[w.sets.length - 1]), done: mode === 'edit' }] }))}
+            >
+              <Icon name="plus" size={18} /> Add Set
+            </button>
+          </section>
+        );
+      })}
+
+      <div className="pad" style={{ marginTop: 18 }}>
+        <button className="btn primary" onClick={() => setPicker({ kind: 'add' })}>
+          <Icon name="plus" size={20} /> Add Exercise
+        </button>
+      </div>
+
+      {picker && (
+        <ExercisePicker
+          multi={picker.kind === 'add'}
+          title={picker.kind === 'add' ? 'Add Exercise' : 'Replace Exercise'}
+          onClose={() => setPicker(null)}
+          onPick={(picked) => {
+            if (picker.kind === 'add') return addExercises(picked);
+            const ex = picked[0];
+            mapEx(picker.id, (w) => ({
+              ...w,
+              exerciseId: ex.id,
+              sets: w.sets.map((s) => ({ ...s, target: undefined })),
+            }));
+            setPicker(null);
+          }}
+        />
+      )}
+
+      <Sheet open={restFor != null} onClose={() => setRestFor(null)} title="Rest Timer">
+        <RestPicker
+          value={exercises.find((w) => w.id === restFor)?.restSec ?? 0}
+          onPick={(sec) => {
+            if (restFor) mapEx(restFor, (w) => ({ ...w, restSec: sec }));
+            setRestFor(null);
+          }}
+        />
+      </Sheet>
+
+      <Sheet open={reorder} onClose={() => setReorder(false)} title="Reorder Exercises">
+        {exercises.map((we, i) => (
+          <div key={we.id} className="list-row" style={{ borderBottom: 0 }}>
+            <ExAvatar ex={exMap.get(we.exerciseId)} size="sm" />
+            <div className="grow t" style={{ fontSize: 15 }}>
+              {exMap.get(we.exerciseId)?.name}
+            </div>
+            <button className="nav-btn" disabled={i === 0} style={{ opacity: i === 0 ? 0.3 : 1 }} onClick={() => update((l) => move(l, i, i - 1))}>
+              <Icon name="up" />
+            </button>
+            <button
+              className="nav-btn"
+              disabled={i === exercises.length - 1}
+              style={{ opacity: i === exercises.length - 1 ? 0.3 : 1 }}
+              onClick={() => update((l) => move(l, i, i + 1))}
+            >
+              <Icon name="down" />
+            </button>
+          </div>
+        ))}
+        <div className="pad" style={{ paddingTop: 8 }}>
+          <button className="btn primary" onClick={() => setReorder(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function move<T>(list: T[], from: number, to: number) {
+  const next = list.slice();
+  const [x] = next.splice(from, 1);
+  next.splice(to, 0, x);
+  return next;
+}
+
+export function RestPicker({ value, onPick }: { value: number; onPick: (sec: number) => void }) {
+  return (
+    <div className="picker-list" ref={(el) => {
+        el?.querySelector('.on')?.scrollIntoView({ block: 'center' });
+      }}>
+      {REST_OPTIONS.map((s) => (
+        <button key={s} className={s === value ? 'on' : ''} onClick={() => onPick(s)}>
+          {fmtRest(s)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AutoNotes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <textarea
+      className="ex-notes"
+      rows={1}
+      placeholder="Add notes here..."
+      value={value}
+      onChange={(e) => {
+        e.target.style.height = 'auto';
+        e.target.style.height = e.target.scrollHeight + 'px';
+        onChange(e.target.value);
+      }}
+    />
+  );
+}
+
+/* ---------------- set table ---------------- */
+
+function SetTable({
+  we,
+  ex,
+  mode,
+  history,
+  before,
+  onChange,
+  onCompleted,
+}: {
+  we: WorkoutExercise;
+  ex: Exercise;
+  mode: EditorMode;
+  history: Workout[];
+  before: number;
+  onChange: (sets: WSet[]) => void;
+  onCompleted: (sets: WSet[]) => void;
+}) {
+  const settings = useSettings();
+  const fields = fieldsFor(ex.type);
+  const showCheck = mode !== 'routine';
+
+  const prev = useMemo(() => previousSets(ex.id, history, before), [ex.id, history, before]);
+
+  // Best-ever values before this session, for the live PR trophy.
+  const bests = useMemo(() => {
+    if (mode !== 'log') return null;
+    const sets = history.filter((w) => w.start < before).flatMap((w) => w.exercises.filter((e) => e.exerciseId === ex.id).flatMap((e) => e.sets));
+    if (!sets.some(isCounted)) return null;
+    return recordKeysFor(ex.type).map((k) => [k, bestOf(sets, k).value] as const);
+  }, [mode, history, before, ex.id, ex.type]);
+
+  const cols = `34px minmax(0,1fr) ${fields.map(() => (fields.length === 1 ? '96px' : '66px')).join(' ')}${showCheck ? ' 34px' : ''}`;
+
+  const label = (f: Field) =>
+    f === 'weight' ? weightHeader(ex.type, settings.weightUnit) : f === 'reps' ? 'Reps' : f === 'duration' ? 'Time' : settings.distanceUnit.toUpperCase();
+
+  const setField = (i: number, f: Field, v: number | undefined) => {
+    const sets = we.sets.slice();
+    sets[i] = { ...sets[i], [f]: v };
+    onChange(sets);
+  };
+
+  const placeholderFor = (s: WSet, p: WSet | undefined, f: Field): number | undefined => s.target?.[f] ?? p?.[f];
+
+  const toggleDone = (i: number) => {
+    unlockAudio();
+    const s = we.sets[i];
+    const sets = we.sets.slice();
+    if (s.done) {
+      sets[i] = { ...s, done: false };
+      return onChange(sets);
+    }
+    const p = matchPrevious(prev, we.sets, i);
+    const filled: WSet = { ...s };
+    for (const f of fields) if (filled[f] == null) filled[f] = placeholderFor(s, p, f);
+    const required: Field[] =
+      ex.type === 'distance_duration' ? [] : fields.filter((f) => f === 'reps' || f === 'duration' || (ex.type === 'weight_distance' && f === 'distance'));
+    const missing = required.some((f) => filled[f] == null) || (ex.type === 'distance_duration' && filled.distance == null && filled.duration == null);
+    if (missing) {
+      toast(`Enter ${required.find((f) => filled[f] == null) ?? 'a value'} first`);
+      return;
+    }
+    sets[i] = { ...filled, done: true };
+    if (mode === 'log') onCompleted(sets);
+    else onChange(sets);
+  };
+
+  const typeMenu = (i: number) => {
+    const set = (type: SetType) => {
+      const sets = we.sets.slice();
+      sets[i] = { ...sets[i], type };
+      onChange(sets);
+    };
+    actionSheet(
+      [
+        { label: 'Warm Up Set', tag: <span style={{ color: 'var(--amber)' }}>W</span>, onClick: () => set('warmup') },
+        { label: 'Normal Set', tag: '1', onClick: () => set('normal') },
+        { label: 'Failure Set', tag: <span style={{ color: 'var(--red)' }}>F</span>, onClick: () => set('failure') },
+        { label: 'Drop Set', tag: <span style={{ color: 'var(--violet)' }}>D</span>, onClick: () => set('drop') },
+        { label: 'Remove Set', icon: 'x', danger: true, onClick: () => onChange(we.sets.filter((_, j) => j !== i)) },
+      ],
+      'Select Set Type',
+    );
+  };
+
+  return (
+    <div>
+      <div className="set-grid set-head" style={{ gridTemplateColumns: cols }}>
+        <div>Set</div>
+        <div className="prev">Previous</div>
+        {fields.map((f) => (
+          <div key={f}>{label(f)}</div>
+        ))}
+        {showCheck && (
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <Icon name="check" size={16} stroke={2.6} />
+          </div>
+        )}
+      </div>
+      {we.sets.map((s, i) => {
+        const p = matchPrevious(prev, we.sets, i);
+        const isPR = bests && s.done && s.type !== 'warmup' && bests.some(([k, v]) => setMetric(s, k) > v);
+        return (
+          <SwipeRow key={s.id} onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
+            <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
+              <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
+                {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
+              </button>
+              <button
+                className={'set-prev' + (p ? ' has' : '')}
+                onClick={() => {
+                  if (!p) return;
+                  const sets = we.sets.slice();
+                  sets[i] = { ...sets[i], weight: p.weight, reps: p.reps, distance: p.distance, duration: p.duration };
+                  onChange(sets);
+                }}
+              >
+                {p ? fmtSet(p, ex.type, settings) : '—'}
+              </button>
+              {fields.map((f) => (
+                <FieldInput key={f} field={f} value={s[f]} placeholder={placeholderFor(s, p, f)} onChange={(v) => setField(i, f, v)} />
+              ))}
+              {showCheck && (
+                <button className={'chk' + (s.done ? ' on' : '')} onClick={() => toggleDone(i)} aria-label="Complete set">
+                  <Icon name="check" size={18} stroke={2.8} />
+                </button>
+              )}
+              {isPR && (
+                <span className="pr-dot">
+                  <Icon name="trophy" size={13} stroke={2.2} />
+                </span>
+              )}
+            </div>
+          </SwipeRow>
+        );
+      })}
+    </div>
+  );
+}
+
+const clockIO = { format: fmtClock, parse: parseClock };
+
+function FieldInput({ field, value, placeholder, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; onChange: (v: number | undefined) => void }) {
+  const { weightUnit, distanceUnit } = useSettings();
+  if (field === 'duration')
+    return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} />;
+  if (field === 'reps') return <NumInput value={value} onChange={onChange} decimals={false} placeholder={placeholder != null ? String(placeholder) : '0'} />;
+  const toD = field === 'weight' ? (v: number) => toDisplayWeight(v, weightUnit) : (v: number) => toDisplayDistance(v, distanceUnit);
+  const fromD = field === 'weight' ? (v: number) => fromDisplayWeight(v, weightUnit) : (v: number) => fromDisplayDistance(v, distanceUnit);
+  return (
+    <NumInput
+      value={value != null ? Number(trimNum(toD(value))) : undefined}
+      placeholder={placeholder != null ? trimNum(toD(placeholder)) : '0'}
+      onChange={(v) => onChange(v == null ? undefined : fromD(v))}
+    />
+  );
+}
+
+/** Swipe left to delete, like iOS lists. */
+function SwipeRow({ children, onDelete }: { children: React.ReactNode; onDelete: () => void }) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; active: boolean | null } | null>(null);
+  return (
+    <div
+      className="set-swipe"
+      onTouchStart={(e) => {
+        start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: null };
+      }}
+      onTouchMove={(e) => {
+        const st = start.current;
+        if (!st) return;
+        const mx = e.touches[0].clientX - st.x;
+        const my = e.touches[0].clientY - st.y;
+        if (st.active === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) st.active = Math.abs(mx) > Math.abs(my) && mx < 0;
+        if (st.active) setDx(Math.min(0, mx));
+      }}
+      onTouchEnd={() => {
+        if (dx < -110) onDelete();
+        setDx(0);
+        start.current = null;
+      }}
+    >
+      {dx < 0 && <div className="del">Delete</div>}
+      <div style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : 'transform .2s' }}>{children}</div>
+    </div>
+  );
+}

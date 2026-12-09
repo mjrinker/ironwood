@@ -1,0 +1,132 @@
+import { useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { Nav, NumInput, Toggle } from '../components/ui';
+import { db } from '../db';
+import { fmtDuration, fmtVolume } from '../lib/format';
+import { syncWorkoutToHealth } from '../lib/health';
+import { useExerciseMap } from '../lib/hooks';
+import { cloneExercises, completedOnly } from '../lib/ops';
+import { workoutSetCount, workoutVolume } from '../lib/stats';
+import { useActive } from '../store/active';
+import { useSettings } from '../store/settings';
+import type { Workout } from '../types';
+import { useLiveQuery } from 'dexie-react-hooks';
+
+export function toLocalInput(ts: number) {
+  const d = new Date(ts);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export function SaveWorkout() {
+  const nav = useNavigate();
+  const { workout, discard } = useActive();
+  const settings = useSettings();
+  const exMap = useExerciseMap();
+  const [now] = useState(Date.now());
+  const [name, setName] = useState(workout?.name ?? '');
+  const [notes, setNotes] = useState(workout?.notes ?? '');
+  const [start, setStart] = useState(workout?.start ?? now);
+  const [minutes, setMinutes] = useState<number | undefined>(workout ? Math.max(1, Math.round((now - workout.start) / 60000)) : 1);
+  const [updateRoutine, setUpdateRoutine] = useState(false);
+  const saved = useRef(false);
+  const routine = useLiveQuery(() => (workout?.routineId ? db.routines.get(workout.routineId) : undefined), [workout?.routineId]);
+
+  if (!workout) return saved.current ? null : <Navigate to="/workout" replace />;
+  const exercises = completedOnly(workout.exercises);
+  const draft = { exercises };
+
+  const save = async () => {
+    const dur = Math.max(1, minutes ?? 1) * 60000;
+    const w: Workout = {
+      id: workout.id,
+      name: name.trim() || 'Workout',
+      notes: notes.trim(),
+      start,
+      end: start + dur,
+      routineId: workout.routineId,
+      exercises: exercises.map((we) => ({ ...we, sets: we.sets.map(({ target: _t, ...s }) => s) })),
+      exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
+    };
+    await db.workouts.put(w);
+    if (routine && updateRoutine) {
+      await db.routines.update(routine.id, { exercises: cloneExercises(w.exercises, 'values'), updatedAt: Date.now() });
+    }
+    saved.current = true;
+    discard();
+    nav(`/workout/${w.id}?new=1`, { replace: true });
+    if (settings.healthEnabled && settings.healthAutoRun) {
+      // Give the route a beat to render so the app is in a sane state when you come back from Shortcuts.
+      setTimeout(() => syncWorkoutToHealth(w, exMap, settings), 400);
+    }
+  };
+
+  return (
+    <div className="page no-tabs">
+      <Nav
+        back
+        title="Save Workout"
+        right={
+          <button className="nav-btn fill" onClick={save}>
+            Save
+          </button>
+        }
+      />
+      <input className="title-input" value={name} placeholder="Workout title" onChange={(e) => setName(e.target.value)} />
+
+      <div className="stats-strip" style={{ borderBottom: 0 }}>
+        <div>
+          <div className="k">Duration</div>
+          <div className="v blue">{fmtDuration((minutes ?? 0) * 60)}</div>
+        </div>
+        <div>
+          <div className="k">Volume</div>
+          <div className="v">{fmtVolume(workoutVolume(draft, exMap), settings.weightUnit)}</div>
+        </div>
+        <div>
+          <div className="k">Sets</div>
+          <div className="v">{workoutSetCount(draft)}</div>
+        </div>
+      </div>
+
+      <div className="list" style={{ marginTop: 6 }}>
+        <label className="list-row">
+          <div className="grow t">When</div>
+          <input
+            type="datetime-local"
+            value={toLocalInput(start)}
+            onChange={(e) => e.target.value && setStart(new Date(e.target.value).getTime())}
+            style={{ border: 0, background: 'none', color: 'var(--blue)', fontSize: 15, textAlign: 'right' }}
+          />
+        </label>
+        <label className="list-row">
+          <div className="grow t">Duration (min)</div>
+          <div style={{ width: 80 }}>
+            <NumInput value={minutes} onChange={setMinutes} decimals={false} placeholder="0" />
+          </div>
+        </label>
+        {routine && (
+          <div className="list-row">
+            <div className="grow">
+              <div className="t">Update "{routine.name}"</div>
+              <div className="s">Save today's exercises and sets back to the routine</div>
+            </div>
+            <Toggle on={updateRoutine} onChange={setUpdateRoutine} />
+          </div>
+        )}
+        {settings.healthEnabled && (
+          <div className="list-row">
+            <div className="grow">
+              <div className="t">Apple Health</div>
+              <div className="s">{settings.healthAutoRun ? `Runs "${settings.healthWorkoutShortcut}" after saving` : 'Sync manually from the workout page'}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="section-label">Description</div>
+      <textarea className="field" style={{ margin: '0 16px', width: 'calc(100% - 32px)' }} placeholder="How did it go? Leave some notes here..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+
+    </div>
+  );
+}

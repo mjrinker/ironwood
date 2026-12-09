@@ -1,0 +1,79 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { uid } from '../db';
+import type { WorkoutExercise } from '../types';
+
+export interface ActiveWorkout {
+  id: string;
+  name: string;
+  notes: string;
+  start: number;
+  routineId: string | null;
+  exercises: WorkoutExercise[];
+}
+
+export interface RestTimer {
+  endsAt: number;
+  total: number;
+}
+
+interface ActiveState {
+  workout: ActiveWorkout | null;
+  rest: RestTimer | null;
+  start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId'>>) => void;
+  patch: (p: Partial<ActiveWorkout>) => void;
+  setExercises: (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
+  discard: () => void;
+  startRest: (sec: number) => void;
+  adjustRest: (delta: number) => void;
+  stopRest: () => void;
+}
+
+export function defaultWorkoutName(ts = Date.now()) {
+  const h = new Date(ts).getHours();
+  if (h < 5) return 'Night Workout';
+  if (h < 12) return 'Morning Workout';
+  if (h < 17) return 'Afternoon Workout';
+  if (h < 21) return 'Evening Workout';
+  return 'Night Workout';
+}
+
+export const useActive = create<ActiveState>()(
+  persist(
+    (set, get) => ({
+      workout: null,
+      rest: null,
+      start: (init) =>
+        set({
+          rest: null,
+          workout: {
+            id: uid(),
+            name: init?.name ?? defaultWorkoutName(),
+            notes: '',
+            start: Date.now(),
+            routineId: init?.routineId ?? null,
+            exercises: init?.exercises ?? [],
+          },
+        }),
+      patch: (p) => {
+        const w = get().workout;
+        if (w) set({ workout: { ...w, ...p } });
+      },
+      setExercises: (fn) => {
+        const w = get().workout;
+        if (w) set({ workout: { ...w, exercises: fn(w.exercises) } });
+      },
+      discard: () => set({ workout: null, rest: null }),
+      startRest: (sec) => set({ rest: sec > 0 ? { endsAt: Date.now() + sec * 1000, total: sec } : null }),
+      adjustRest: (delta) => {
+        const r = get().rest;
+        if (!r) return;
+        const endsAt = r.endsAt + delta * 1000;
+        if (endsAt <= Date.now()) set({ rest: null });
+        else set({ rest: { endsAt, total: Math.max(1, r.total + delta) } });
+      },
+      stopRest: () => set({ rest: null }),
+    }),
+    { name: 'liftbook-active' },
+  ),
+);

@@ -1,0 +1,51 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+export type WeightUnit = 'kg' | 'lbs';
+export type DistanceUnit = 'km' | 'mi';
+export type LengthUnit = 'cm' | 'in';
+export type Theme = 'system' | 'light' | 'dark';
+
+export interface Settings {
+  name: string;
+  weightUnit: WeightUnit;
+  distanceUnit: DistanceUnit;
+  lengthUnit: LengthUnit;
+  theme: Theme;
+  defaultRest: number;
+  timerSound: boolean;
+  keepAwake: boolean;
+  weekStartsMonday: boolean;
+  showRpe: boolean;
+  /** Apple Health via Shortcuts */
+  healthEnabled: boolean;
+  healthWorkoutShortcut: string;
+  healthMeasureShortcut: string;
+  healthAutoRun: boolean;
+  bodyweightKg: number | null;
+  set: (patch: Partial<Omit<Settings, 'set'>>) => void;
+}
+
+export const useSettings = create<Settings>()(
+  persist(
+    (set) => ({
+      name: '',
+      weightUnit: 'kg',
+      distanceUnit: 'km',
+      lengthUnit: 'cm',
+      theme: 'system',
+      defaultRest: 90,
+      timerSound: true,
+      keepAwake: true,
+      weekStartsMonday: true,
+      showRpe: false,
+      healthEnabled: false,
+      healthWorkoutShortcut: 'Liftbook Workout',
+      healthMeasureShortcut: 'Liftbook Measurement',
+      healthAutoRun: true,
+      bodyweightKg: null,
+      set: (patch) => set(patch),
+    }),
+    { name: 'liftbook-settings' },
+  ),
+);

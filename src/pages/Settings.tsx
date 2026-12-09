@@ -1,0 +1,176 @@
+import { useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Icon } from '../components/Icon';
+import { actionSheet, ask, Nav, Sheet, Toggle, toast } from '../components/ui';
+import { RestPicker } from '../components/ExerciseEditor';
+import { db } from '../db';
+import { download, exportBackup, importBackup, importWorkoutsCSV, workoutsToCSV } from '../lib/csv';
+import { fmtRest } from '../lib/format';
+import { useExerciseMap } from '../lib/hooks';
+import { useSettings, type Theme } from '../store/settings';
+import { useState } from 'react';
+
+export function Settings() {
+  const nav = useNavigate();
+  const s = useSettings();
+  const exMap = useExerciseMap();
+  const csvRef = useRef<HTMLInputElement>(null);
+  const jsonRef = useRef<HTMLInputElement>(null);
+  const [restSheet, setRestSheet] = useState(false);
+
+  const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'theme') =>
+    actionSheet(
+      opts.map(([v, l]) => ({ label: l + (s[key] === v ? '  ✓' : ''), onClick: () => s.set({ [key]: v } as never) })),
+      title,
+    );
+
+  const row = (label: string, value: string, onClick: () => void, icon?: Parameters<typeof Icon>[0]['name']) => (
+    <button className="list-row" onClick={onClick}>
+      {icon && <Icon name={icon} className="muted" />}
+      <div className="grow t" style={{ fontSize: 16 }}>
+        {label}
+      </div>
+      <span className="val">{value}</span>
+      <Icon name="right" size={18} className="chev" />
+    </button>
+  );
+  const toggleRow = (label: string, on: boolean, set: (v: boolean) => void, sub?: string) => (
+    <div className="list-row">
+      <div className="grow">
+        <div className="t" style={{ fontSize: 16 }}>
+          {label}
+        </div>
+        {sub && <div className="s">{sub}</div>}
+      </div>
+      <Toggle on={on} onChange={set} />
+    </div>
+  );
+
+  return (
+    <div className="page no-tabs">
+      <Nav back title="Settings" />
+
+      <div className="group-label">Profile</div>
+      <div className="list">
+        <label className="list-row">
+          <div className="grow t" style={{ fontSize: 16 }}>
+            Name
+          </div>
+          <input value={s.name} onChange={(e) => s.set({ name: e.target.value })} placeholder="Your name" style={{ border: 0, background: 'none', textAlign: 'right', outline: 'none', fontSize: 16, color: 'var(--text-2)' }} />
+        </label>
+      </div>
+
+      <div className="group-label">Units</div>
+      <div className="list">
+        {row('Weight', s.weightUnit, () => choose('Weight', [['kg', 'Kilograms (kg)'], ['lbs', 'Pounds (lbs)']], 'weightUnit'))}
+        {row('Distance', s.distanceUnit, () => choose('Distance', [['km', 'Kilometers (km)'], ['mi', 'Miles (mi)']], 'distanceUnit'))}
+        {row('Body Measurements', s.lengthUnit, () => choose('Body Measurements', [['cm', 'Centimeters (cm)'], ['in', 'Inches (in)']], 'lengthUnit'))}
+      </div>
+
+      <div className="group-label">Workouts</div>
+      <div className="list">
+        {row('Default Rest Timer', fmtRest(s.defaultRest), () => setRestSheet(true))}
+        {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
+        {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
+        {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}
+      </div>
+
+      <div className="group-label">Appearance</div>
+      <div className="list">
+        {row('Theme', { system: 'System', light: 'Light', dark: 'Dark' }[s.theme], () =>
+          choose<Theme>('Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], 'theme'),
+        )}
+      </div>
+
+      <div className="group-label">Integrations</div>
+      <div className="list">{row('Apple Health', s.healthEnabled ? 'On' : 'Off', () => nav('/settings/health'), 'heart')}</div>
+
+      <div className="group-label">Data</div>
+      <div className="list">
+        {row('Import from Hevy (CSV)', '', () => csvRef.current?.click(), 'download')}
+        {row('Export Workouts (CSV)', '', async () => download(`liftbook-workouts-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCSV(await db.workouts.toArray(), exMap), 'text/csv'), 'share')}
+        {row('Back Up Everything (JSON)', '', async () => download(`liftbook-backup-${new Date().toISOString().slice(0, 10)}.json`, await exportBackup(), 'application/json'), 'share')}
+        {row('Restore Backup', '', () => jsonRef.current?.click(), 'download')}
+      </div>
+      <p className="pad faint" style={{ fontSize: 12, marginTop: 8 }}>
+        Everything is stored on this device only. In Hevy: Profile → Settings → Export & Import Data → Export Workouts, then import that file here.
+      </p>
+
+      <div className="group-label">Danger Zone</div>
+      <div className="list">
+        <button
+          className="list-row red"
+          onClick={async () => {
+            const r = await ask('Delete all data?', 'Workouts, routines, custom exercises and measurements will be erased from this device.', [
+              { label: 'Delete Everything', kind: 'danger', value: 'y' },
+              { label: 'Cancel', kind: 'secondary', value: 'n' },
+            ]);
+            if (r !== 'y') return;
+            await Promise.all([db.workouts.clear(), db.routines.clear(), db.folders.clear(), db.exercises.clear(), db.measurements.clear()]);
+            toast('All data deleted');
+          }}
+        >
+          <Icon name="trash" />
+          <span className="t" style={{ fontSize: 16 }}>
+            Delete All Data
+          </span>
+        </button>
+      </div>
+      <p className="center faint" style={{ fontSize: 12, marginTop: 24 }}>
+        Liftbook {__APP_VERSION__}
+      </p>
+
+      <input
+        ref={csvRef}
+        type="file"
+        accept=".csv,text/csv"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const r = await importWorkoutsCSV(await f.text());
+            await ask(
+              'Import finished',
+              `${r.workouts} workout${r.workouts === 1 ? '' : 's'} imported.` +
+                (r.skipped ? ` ${r.skipped} skipped (already here).` : '') +
+                (r.newExercises ? ` ${r.newExercises} exercise${r.newExercises === 1 ? '' : 's'} didn't match the library and were added as custom — set their muscle groups from the Exercises page.` : ''),
+              [{ label: 'OK', kind: 'primary', value: 'ok' }],
+            );
+          } catch (err) {
+            toast((err as Error).message);
+          }
+        }}
+      />
+      <input
+        ref={jsonRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const n = await importBackup(await f.text());
+            toast(`Restored ${n} workouts`);
+          } catch (err) {
+            toast((err as Error).message);
+          }
+        }}
+      />
+
+      <Sheet open={restSheet} onClose={() => setRestSheet(false)} title="Default Rest Timer">
+        <div className="sheet-sub">Used for exercises you add from now on.</div>
+        <RestPicker
+          value={s.defaultRest}
+          onPick={(v) => {
+            s.set({ defaultRest: v });
+            setRestSheet(false);
+          }}
+        />
+      </Sheet>
+    </div>
+  );
+}

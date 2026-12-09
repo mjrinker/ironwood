@@ -1,0 +1,86 @@
+import { db } from '../db';
+import type { Settings } from '../store/settings';
+import type { Exercise, Measurement, Workout } from '../types';
+import { KG_PER_LB, CM_PER_IN } from './format';
+import { fmtSet } from './setfmt';
+import { workoutSetCount, workoutVolume } from './stats';
+
+/*
+ * A PWA can't write to HealthKit. What it *can* do is open a Shortcuts URL,
+ * which runs a shortcut the user built once, handing it JSON as text input.
+ * The shortcut parses that and uses the Health actions.
+ */
+
+function localStamp(ts: number) {
+  const d = new Date(ts);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+export async function latestBodyweightKg(settings: Pick<Settings, 'bodyweightKg'>): Promise<number | null> {
+  const ms = await db.measurements.orderBy('date').reverse().toArray();
+  const m = ms.find((x) => x.values.weight != null);
+  return m?.values.weight ?? settings.bodyweightKg ?? null;
+}
+
+/** Rough estimate: resistance training ≈ 5 METs. Good enough for a ring, not a lab. */
+export function estimateCalories(durationSec: number, bodyweightKg: number | null) {
+  if (!bodyweightKg) return null;
+  return Math.round(5 * bodyweightKg * (durationSec / 3600));
+}
+
+export async function workoutPayload(w: Workout, exMap: Map<string, Exercise>, settings: Settings) {
+  const dur = Math.round((w.end - w.start) / 1000);
+  const bw = await latestBodyweightKg(settings);
+  const volume = workoutVolume(w, exMap);
+  const lines = w.exercises.map((we) => {
+    const ex = exMap.get(we.exerciseId);
+    const sets = we.sets.filter((s) => s.done).map((s) => (ex ? fmtSet(s, ex.type, settings) : ''));
+    return `${ex?.name ?? 'Exercise'}: ${sets.join(', ')}`;
+  });
+  return {
+    kind: 'workout',
+    name: w.name,
+    start: localStamp(w.start),
+    end: localStamp(w.end),
+    startISO: new Date(w.start).toISOString(),
+    endISO: new Date(w.end).toISOString(),
+    durationMinutes: Math.round(dur / 60),
+    durationSeconds: dur,
+    calories: estimateCalories(dur, bw),
+    sets: workoutSetCount(w),
+    volumeKg: Math.round(volume),
+    volumeLb: Math.round(volume / KG_PER_LB),
+    summary: lines.join('\n'),
+  };
+}
+
+export function measurementPayload(m: Measurement) {
+  const v = m.values;
+  return {
+    kind: 'measurement',
+    date: localStamp(m.date),
+    dateISO: new Date(m.date).toISOString(),
+    weightKg: v.weight ?? null,
+    weightLb: v.weight != null ? Math.round((v.weight / KG_PER_LB) * 10) / 10 : null,
+    bodyFatPercent: v.bodyFat ?? null,
+    waistCm: v.waist ?? null,
+    waistIn: v.waist != null ? Math.round((v.waist / CM_PER_IN) * 10) / 10 : null,
+  };
+}
+
+export function shortcutUrl(name: string, payload: unknown) {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(JSON.stringify(payload))}`;
+}
+
+export function runShortcut(name: string, payload: unknown) {
+  window.location.href = shortcutUrl(name, payload);
+}
+
+export async function syncWorkoutToHealth(w: Workout, exMap: Map<string, Exercise>, settings: Settings) {
+  const payload = await workoutPayload(w, exMap, settings);
+  await db.workouts.update(w.id, { healthSyncedAt: Date.now() });
+  runShortcut(settings.healthWorkoutShortcut, payload);
+}
+
+export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
