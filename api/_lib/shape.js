@@ -278,11 +278,11 @@ export function filterIn(f) {
     if (s.length > 200) throw userError('search must be 200 characters or fewer');
     if (s) out.search = s;
   }
-  for (const k of ['from', 'before']) {
+  for (const [k, key] of [['fromDate', 'from'], ['beforeDate', 'before']]) {
     if (f[k] == null) continue;
     const d = new Date(f[k]);
     if (typeof f[k] !== 'string' || Number.isNaN(d.getTime())) throw userError(`${k} must be an ISO 8601 date and time`);
-    out[k] = d.toISOString();
+    out[key] = d.toISOString();
   }
   for (const [k, col] of [['routineId', 'routine_id'], ['folderId', 'folder_id']]) {
     if (f[k] == null) continue;
@@ -298,6 +298,6 @@ export function filterIn(f) {
   if (f.type != null) out.type = low(f.type);
   if (f.equipment != null) out.equipment = low(f.equipment);
   if (f.muscleGroup != null) out.muscle = low(f.muscleGroup);
-  if (out.from && out.before && out.from >= out.before) throw userError('from must be earlier than before');
+  if (out.from && out.before && out.from >= out.before) throw userError('fromDate must be earlier than beforeDate');
   return out;
 }

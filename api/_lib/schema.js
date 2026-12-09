@@ -367,9 +367,9 @@ input WorkoutFilter {
   "Matches the title, the description, or any exercise's notes."
   search: String
   "Started at or after this time."
-  from: DateTime
+  fromDate: DateTime
   "Started before this time."
-  before: DateTime
+  beforeDate: DateTime
   "Started from this routine."
   routineId: ID
   "Includes this exercise."
@@ -403,8 +403,8 @@ input ExerciseFilter {
 
 input BodyMeasurementFilter {
   "Measured at or after this time."
-  from: DateTime
+  fromDate: DateTime
   "Measured before this time."
-  before: DateTime
+  beforeDate: DateTime
 }
 `;
