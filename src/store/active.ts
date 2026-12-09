@@ -74,6 +74,6 @@ export const useActive = create<ActiveState>()(
       },
       stopRest: () => set({ rest: null }),
     }),
-    { name: 'liftbook-active' },
+    { name: 'ironwood-active' },
   ),
 );

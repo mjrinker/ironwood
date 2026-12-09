@@ -1,4 +1,4 @@
-# Liftbook
+# Ironwood
 
 A workout tracker that installs as a PWA. It logs workouts the way Hevy does, without the social features. Data stays on the device in IndexedDB.
 

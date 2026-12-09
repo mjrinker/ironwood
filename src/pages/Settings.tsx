@@ -88,8 +88,8 @@ export function Settings() {
       <div className="group-label">Data</div>
       <div className="list">
         {row('Import from Hevy (CSV)', '', () => csvRef.current?.click(), 'download')}
-        {row('Export Workouts (CSV)', '', async () => download(`liftbook-workouts-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCSV(await db.workouts.toArray(), exMap), 'text/csv'), 'share')}
-        {row('Back Up Everything (JSON)', '', async () => download(`liftbook-backup-${new Date().toISOString().slice(0, 10)}.json`, await exportBackup(), 'application/json'), 'share')}
+        {row('Export Workouts (CSV)', '', async () => download(`ironwood-workouts-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCSV(await db.workouts.toArray(), exMap), 'text/csv'), 'share')}
+        {row('Back Up Everything (JSON)', '', async () => download(`ironwood-backup-${new Date().toISOString().slice(0, 10)}.json`, await exportBackup(), 'application/json'), 'share')}
         {row('Restore Backup', '', () => jsonRef.current?.click(), 'download')}
       </div>
       <p className="pad faint" style={{ fontSize: 12, marginTop: 8 }}>
@@ -117,7 +117,7 @@ export function Settings() {
         </button>
       </div>
       <p className="center faint" style={{ fontSize: 12, marginTop: 24 }}>
-        Liftbook {__APP_VERSION__}
+        Ironwood {__APP_VERSION__}
       </p>
 
       <input

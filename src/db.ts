@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { Exercise, Folder, Measurement, Routine, Workout } from './types';
 
-class LiftbookDB extends Dexie {
+class IronwoodDB extends Dexie {
   workouts!: Table<Workout, string>;
   routines!: Table<Routine, string>;
   folders!: Table<Folder, string>;
@@ -9,7 +9,7 @@ class LiftbookDB extends Dexie {
   measurements!: Table<Measurement, string>;
 
   constructor() {
-    super('liftbook');
+    super('ironwood');
     this.version(1).stores({
       workouts: 'id, start, routineId, *exerciseIds',
       routines: 'id, folderId, order',
@@ -20,7 +20,7 @@ class LiftbookDB extends Dexie {
   }
 }
 
-export const db = new LiftbookDB();
+export const db = new IronwoodDB();
 
 export function uid() {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 16);

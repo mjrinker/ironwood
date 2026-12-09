@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
       manifest: {
-        name: 'Liftbook',
-        short_name: 'Liftbook',
+        name: 'Ironwood',
+        short_name: 'Ironwood',
         description: 'Workout tracker',
         start_url: '/',
         scope: '/',

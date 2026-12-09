@@ -25,7 +25,7 @@ export function HealthSetup() {
       <Nav back title="Apple Health" />
 
       <div className="tip">
-        A web app can't write to Apple Health directly. Instead, Liftbook opens a <b>Shortcut</b> you build once, and hands it the workout details. The Shortcut logs them in Health.
+        A web app can't write to Apple Health directly. Instead, Ironwood opens a <b>Shortcut</b> you build once, and hands it the workout details. The Shortcut logs them in Health.
         {!isIOS && <> You're not on an iPhone right now, so the Shortcut won't run here.</>}
       </div>
 
@@ -103,7 +103,7 @@ export function HealthSetup() {
         If the workout shows up in Health with a <b>0s</b> duration, the Duration field got text instead of a number. Put the value through a <b>Number</b> action first.
       </div>
 
-      <div className="section-label">What Liftbook sends</div>
+      <div className="section-label">What Ironwood sends</div>
       <pre className="mono">{JSON.stringify(SAMPLE, null, 2)}</pre>
       <p className="pad faint" style={{ fontSize: 12 }}>
         Also included: <code>startISO</code>, <code>endISO</code>, <code>durationSeconds</code> and <code>volumeLb</code>. Calories are a rough estimate (5 METs × body weight × hours) and are <code>null</code> if no body weight is known.
@@ -125,7 +125,7 @@ export function HealthSetup() {
       </ol>
 
       <div className="tip" style={{ marginBottom: 24 }}>
-        When the Shortcut finishes, iOS leaves you in the Shortcuts app. Swipe back or use the app switcher to get back to Liftbook. Your workout is already saved.
+        When the Shortcut finishes, iOS leaves you in the Shortcuts app. Swipe back or use the app switcher to get back to Ironwood. Your workout is already saved.
       </div>
     </div>
   );

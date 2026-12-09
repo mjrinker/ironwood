@@ -99,7 +99,7 @@ export interface ImportResult {
   newExercises: number;
 }
 
-/** Import a Hevy (or Liftbook) workouts CSV. Existing workouts with the same start time + title are skipped. */
+/** Import a Hevy (or Ironwood) workouts CSV. Existing workouts with the same start time + title are skipped. */
 export async function importWorkoutsCSV(text: string): Promise<ImportResult> {
   const rows = parseCSV(text.replace(/^﻿/, ''));
   if (rows.length < 2) throw new Error('That file has no rows.');
@@ -196,12 +196,12 @@ export async function exportBackup() {
     db.exercises.toArray(),
     db.measurements.toArray(),
   ]);
-  return JSON.stringify({ app: 'liftbook', version: 1, exportedAt: new Date().toISOString(), workouts, routines, folders, exercises, measurements });
+  return JSON.stringify({ app: 'ironwood', version: 1, exportedAt: new Date().toISOString(), workouts, routines, folders, exercises, measurements });
 }
 
 export async function importBackup(text: string) {
   const data = JSON.parse(text);
-  if (data.app !== 'liftbook') throw new Error("That isn't a Liftbook backup file.");
+  if (data.app !== 'ironwood') throw new Error("That isn't an Ironwood backup file.");
   await db.transaction('rw', [db.workouts, db.routines, db.folders, db.exercises, db.measurements], async () => {
     await db.workouts.bulkPut(data.workouts ?? []);
     await db.routines.bulkPut(data.routines ?? []);
