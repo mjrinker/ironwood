@@ -1,24 +1,12 @@
 // Round-trips app-shaped data through the real SQL functions and back through
 // the app's mapping, to catch any drift between client payloads and the schema.
 // Run: npm run test:db
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { readdirSync, readFileSync } from 'node:fs';
+// @ts-expect-error -- plain JS module shared by the database tests
+import { createDb } from './setup.mjs';
 import { measurementIn, measurementOut, routineIn, routineOut, workoutIn, workoutOut } from '../../src/lib/mapping.ts';
 import type { Measurement, Routine, Workout } from '../../src/types.ts';
 
-const dir = new URL('../migrations/', import.meta.url).pathname;
-const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec(`
-create role anon nologin; create role authenticated nologin;
-create schema extensions; create extension pgcrypto schema extensions;
-create schema auth; create table auth.users (id uuid primary key, email text);
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant usage on schema auth, extensions, public to anon, authenticated;
-grant execute on all functions in schema auth, extensions to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated;`);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(dir + f, 'utf8'));
+const db = await createDb({ quiet: true });
 const U = '11111111-1111-1111-1111-111111111111';
 await db.exec(`insert into auth.users values ('${U}', 'a@x'); set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
 

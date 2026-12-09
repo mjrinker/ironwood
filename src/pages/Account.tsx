@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ask, Nav, toast } from '../components/ui';
 import { fmtRelative } from '../lib/format';
@@ -7,6 +8,7 @@ import { pendingChanges, syncNow, useSync, wipeLocal } from '../lib/sync';
 
 export function Account() {
   const { session, status, error, lastSyncedAt } = useSync();
+  const nav = useNavigate();
   const [pending, setPending] = useState<number | null>(null);
 
   useEffect(() => {
@@ -49,6 +51,35 @@ export function Account() {
     toast('Signed out');
   };
 
+  const deleteAccount = async () => {
+    const r = await ask(
+      'Delete your account?',
+      'Your account and everything in it (workouts, routines, exercises, measurements and API keys) will be permanently deleted, from the cloud and from this device. This can’t be undone.',
+      [
+        { label: 'Delete Account', kind: 'danger', value: 'y' },
+        { label: 'Cancel', kind: 'secondary', value: 'n' },
+      ],
+    );
+    if (r !== 'y') return;
+    const again = await ask('Are you sure?', 'Consider backing up first: Settings → Back Up Everything.', [
+      { label: 'Delete Everything', kind: 'danger', value: 'y' },
+      { label: 'Cancel', kind: 'secondary', value: 'n' },
+    ]);
+    if (again !== 'y') return;
+    const token = (await supabase!.auth.getSession()).data.session?.access_token;
+    try {
+      const res = await fetch('/api/account', { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    } catch (e) {
+      return toast(`Couldn't delete the account: ${(e as Error).message}`);
+    }
+    await supabase!.auth.signOut({ scope: 'local' });
+    await wipeLocal();
+    toast('Account deleted');
+    nav('/settings');
+  };
+
   const statusLine =
     status === 'syncing'
       ? 'Syncing…'
@@ -86,9 +117,23 @@ export function Account() {
         </div>
       </div>
 
+      <div className="group-label">Developers</div>
+      <div className="list">
+        <button className="list-row" onClick={() => nav('/account/api')}>
+          <Icon name="key" className="muted" />
+          <div className="grow t">API Keys</div>
+          <Icon name="right" className="faint" />
+        </button>
+      </div>
+
       <div className="pad" style={{ marginTop: 28 }}>
         <button className="btn danger" onClick={signOut}>
           Sign Out
+        </button>
+      </div>
+      <div className="pad" style={{ marginTop: 12 }}>
+        <button className="btn ghost-blue sm" style={{ color: 'var(--red)' }} onClick={deleteAccount}>
+          Delete Account
         </button>
       </div>
     </div>

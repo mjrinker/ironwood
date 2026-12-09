@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "gen:exercises": "node scripts/gen-exercise-seed.ts",
-    "test:db": "node supabase/tests/rls.test.mjs && node supabase/tests/roundtrip.test.ts"
+    "test:db": "node supabase/tests/rls.test.mjs && node supabase/tests/api.test.mjs && node supabase/tests/roundtrip.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
