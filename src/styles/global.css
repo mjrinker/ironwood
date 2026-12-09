@@ -3,6 +3,7 @@
   --accent: #9a5b33;
   --accent-press: #844c29;
   --on-accent: #ffffff;
+  --accent-text: var(--accent);
   --green: #3fb950;
   --red: #d9443f;
   --amber: #d99a3b;
@@ -30,6 +31,7 @@
   --accent: #c98d61;
   --accent-press: #b57b51;
   --on-accent: #1c1611;
+  --accent-text: var(--accent);
   --bg: #17120e;
   --bg-2: #221a14;
   --bg-3: #2e241c;
@@ -151,7 +153,7 @@ a {
   font-size: 16px;
 }
 .nav-btn.accent {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .nav-btn.fill {
   background: var(--accent);
@@ -254,7 +256,7 @@ a {
   font-variant-numeric: tabular-nums;
 }
 .mini-bar .resume {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   font-size: 14px;
   padding: 6px 4px;
@@ -295,7 +297,7 @@ a {
   color: var(--red);
 }
 .btn.ghost-accent {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .btn.google {
   background: #fff;
@@ -331,7 +333,7 @@ a {
   color: var(--text-3);
 }
 .accent {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .red {
   color: var(--red);
@@ -617,7 +619,7 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 .stats-strip .v.accent {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ex-block {
@@ -648,7 +650,7 @@ textarea.field {
   min-width: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   text-align: left;
   line-height: 1.25;
 }
@@ -676,7 +678,7 @@ textarea.field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 14px;
   padding: 6px 16px 8px;
 }
@@ -1039,7 +1041,7 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 .picker-list button.on {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   background: var(--bg-2);
 }
@@ -1360,4 +1362,66 @@ pre.code {
   margin: 0 0 12px;
   overflow-x: auto;
   white-space: pre;
+}
+
+/* ---------- appearance pickers ---------- */
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 14px 6px;
+  padding: 4px 16px 8px;
+}
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  position: relative;
+}
+.swatch .dot {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.swatch.on .dot {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.swatch .name {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.swatch.on .name {
+  color: var(--text);
+  font-weight: 600;
+}
+.swatch .bg-preview {
+  width: 52px;
+  height: 60px;
+  border-radius: 10px;
+  border: 2px solid;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 6px;
+}
+.swatch .bg-preview span:first-child {
+  height: 20px;
+  border-radius: 4px;
+}
+.swatch .bg-preview span {
+  border-radius: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }

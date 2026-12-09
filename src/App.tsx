@@ -21,22 +21,25 @@ import { WorkoutDetail } from './pages/WorkoutDetail';
 import { WorkoutTab } from './pages/WorkoutTab';
 import { useActive } from './store/active';
 import { useSettings } from './store/settings';
+import { useShallow } from 'zustand/react/shallow';
+import { applyAppearance } from './lib/appearance';
 
 const TAB_ROUTES = ['/', '/workout', '/profile'];
 
 function useTheme() {
-  const theme = useSettings((s) => s.theme);
+  const { theme, accent, bgLight, bgDark } = useSettings(useShallow((s) => ({ theme: s.theme, accent: s.accent, bgLight: s.bgLight, bgDark: s.bgDark })));
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#17120e' : '#fdfbf9');
+      const bg = applyAppearance(dark, accent, dark ? bgDark : bgLight);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme]);
+  }, [theme, accent, bgLight, bgDark]);
 }
 
 export function App() {

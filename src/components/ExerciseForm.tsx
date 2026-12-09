@@ -56,7 +56,7 @@ export function ExerciseForm({
       <button
         key={String(k)}
         className="sheet-item"
-        style={k === cur ? { color: 'var(--accent)', fontWeight: 600 } : undefined}
+        style={k === cur ? { color: 'var(--accent-text)', fontWeight: 600 } : undefined}
         onClick={() => {
           set(k);
           setSheet(null);

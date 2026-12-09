@@ -9,6 +9,8 @@ import { importHevyJSON } from '../lib/hevy';
 import { fmtRest } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { useSettings, type Theme } from '../store/settings';
+import { AccentSheet, BackgroundSheet } from '../components/AppearancePickers';
+import { accentName, backgroundFor } from '../lib/appearance';
 import { cloudEnabled, saveDisplayName, useSync } from '../lib/sync';
 import { useState } from 'react';
 
@@ -19,6 +21,7 @@ export function Settings() {
   const jsonRef = useRef<HTMLInputElement>(null);
   const hevyRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
+  const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
 
   const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'theme') =>
@@ -89,6 +92,12 @@ export function Settings() {
       <div className="list">
         {row('Theme', { system: 'System', light: 'Light', dark: 'Dark' }[s.theme], () =>
           choose<Theme>('Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], 'theme'),
+        )}
+        {row('Accent Color', accentName(s.accent), () => setSheet('accent'))}
+        {row(
+          'Background',
+          `${backgroundFor(false, s.bgLight).name} · ${backgroundFor(true, s.bgDark).name}`,
+          () => setSheet('bg'),
         )}
       </div>
 
@@ -201,6 +210,8 @@ export function Settings() {
         }}
       />
 
+      <AccentSheet open={sheet === 'accent'} onClose={() => setSheet(null)} />
+      <BackgroundSheet open={sheet === 'bg'} onClose={() => setSheet(null)} />
       <Sheet open={restSheet} onClose={() => setRestSheet(false)} title="Default Rest Timer">
         <div className="sheet-sub">Used for exercises you add from now on.</div>
         <RestPicker

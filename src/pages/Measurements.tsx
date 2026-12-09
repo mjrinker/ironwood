@@ -137,7 +137,7 @@ export function Measurements() {
                 type="datetime-local"
                 value={toLocalInput(editing.date)}
                 onChange={(e) => e.target.value && setEditing({ ...editing, date: new Date(e.target.value).getTime() })}
-                style={{ border: 0, background: 'none', color: 'var(--accent)', fontSize: 15 }}
+                style={{ border: 0, background: 'none', color: 'var(--accent-text)', fontSize: 15 }}
               />
             </label>
             {KEYS.map((k) => (

@@ -12,6 +12,10 @@ export interface Settings {
   distanceUnit: DistanceUnit;
   lengthUnit: LengthUnit;
   theme: Theme;
+  /** Accent color as #rrggbb; '' is the default wood. */
+  accent: string;
+  bgLight: string;
+  bgDark: string;
   defaultRest: number;
   timerSound: boolean;
   keepAwake: boolean;
@@ -34,6 +38,9 @@ export const useSettings = create<Settings>()(
       distanceUnit: 'km',
       lengthUnit: 'cm',
       theme: 'system',
+      accent: '',
+      bgLight: 'warm',
+      bgDark: 'espresso',
       defaultRest: 90,
       timerSound: true,
       keepAwake: true,

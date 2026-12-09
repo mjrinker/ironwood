@@ -131,7 +131,7 @@ export function ExercisePicker({
           All Equipment
         </button>
         {(Object.keys(EQUIPMENT_LABEL) as Equipment[]).map((k) => (
-          <button key={k} className="sheet-item" onClick={() => (setEq(k), setSheet(null))} style={k === eq ? { color: 'var(--accent)', fontWeight: 600 } : undefined}>
+          <button key={k} className="sheet-item" onClick={() => (setEq(k), setSheet(null))} style={k === eq ? { color: 'var(--accent-text)', fontWeight: 600 } : undefined}>
             {EQUIPMENT_LABEL[k]}
           </button>
         ))}
@@ -141,7 +141,7 @@ export function ExercisePicker({
           All Muscles
         </button>
         {(Object.keys(MUSCLE_LABEL) as Muscle[]).map((k) => (
-          <button key={k} className="sheet-item" onClick={() => (setMu(k), setSheet(null))} style={k === mu ? { color: 'var(--accent)', fontWeight: 600 } : undefined}>
+          <button key={k} className="sheet-item" onClick={() => (setMu(k), setSheet(null))} style={k === mu ? { color: 'var(--accent-text)', fontWeight: 600 } : undefined}>
             {MUSCLE_LABEL[k]}
           </button>
         ))}
