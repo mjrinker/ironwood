@@ -106,7 +106,7 @@ export function Settings() {
       </div>
       <p className="pad faint" style={{ fontSize: 12, marginTop: 8 }}>
         {session ? 'Stored on this device and synced to your account.' : 'Everything is stored on this device only.'} CSV: in Hevy, Profile → Settings → Export &amp; Import Data → Export Workouts. API JSON: select any
-        number of saved responses from Hevy's API (workouts, routines, routine_folders, exercise_templates) at once.
+        number of saved responses from Hevy's API (workouts, routines, routine folders, exercise templates, body measurements) at once.
       </p>
 
       <div className="group-label">Danger Zone</div>
@@ -176,11 +176,11 @@ export function Settings() {
           try {
             const r = await importHevyJSON(await Promise.all(files.map((f) => f.text())));
             const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-            const parts = [r.workouts && plural(r.workouts, 'workout'), r.routines && plural(r.routines, 'routine'), r.folders && plural(r.folders, 'folder')].filter(Boolean);
+            const parts = [r.workouts && plural(r.workouts, 'workout'), r.routines && plural(r.routines, 'routine'), r.folders && plural(r.folders, 'folder'), r.measurements && plural(r.measurements, 'measurement')].filter(Boolean);
             await ask(
               'Import finished',
               `${parts.length ? parts.join(', ') : 'Nothing new'} imported.` +
-                (r.skipped ? ` ${r.skipped} workout${r.skipped === 1 ? '' : 's'} skipped (already here).` : '') +
+                (r.skipped ? ` ${r.skipped} skipped (already here).` : '') +
                 (r.newExercises ? ` ${plural(r.newExercises, 'exercise')} didn't match the library and were added as custom.` : '') +
                 (r.unrecognised ? ` ${r.unrecognised} item${r.unrecognised === 1 ? " wasn't" : "s weren't"} recognised.` : ''),
               [{ label: 'OK', kind: 'primary', value: 'ok' }],
