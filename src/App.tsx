@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router-dom';
 import { MiniWorkoutBar, RestBar, RestWatcher, TabBar } from './components/Chrome';
 import { GlobalUI } from './components/ui';
 import { Account } from './pages/Account';
+import { ApiExplorer } from './pages/ApiExplorer';
 import { ApiKeys } from './pages/ApiKeys';
 import { ActiveWorkout } from './pages/ActiveWorkout';
 import { Calendar } from './pages/Calendar';
@@ -73,6 +74,7 @@ export function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/account" element={<Account />} />
         <Route path="/account/api" element={<ApiKeys />} />
+        <Route path="/account/api/explorer" element={<ApiExplorer />} />
         <Route path="/settings/health" element={<HealthSetup />} />
         <Route path="*" element={<Home />} />
       </Routes>

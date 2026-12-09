@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ask, Nav, Sheet, toast } from '../components/ui';
 import { fmtRelative } from '../lib/format';
@@ -19,6 +20,7 @@ const EXAMPLE = `curl ${ENDPOINT} \\
   -d '{"query": "{ workouts(pageSize: 5) { items { title startTime volumeKg } } }"}'`;
 
 export function ApiKeys() {
+  const nav = useNavigate();
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -126,9 +128,16 @@ export function ApiKeys() {
         <pre className="code" onClick={() => copy(EXAMPLE)}>
           {EXAMPLE}
         </pre>
-        <a className="accent" href="/api/graphql" target="_blank" rel="noreferrer">
-          Open the API explorer
-        </a>
+        <button className="btn secondary" onClick={() => nav('/account/api/explorer')}>
+          Try It in the API Explorer
+        </button>
+        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>
+          On a computer, the full{' '}
+          <a className="accent" href="/api/graphql" target="_blank" rel="noreferrer">
+            GraphiQL explorer
+          </a>{' '}
+          adds autocomplete and docs.
+        </p>
       </div>
 
       <Sheet open={creating} onClose={() => setCreating(false)} title="New API Key">

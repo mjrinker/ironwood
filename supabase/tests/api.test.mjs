@@ -158,6 +158,25 @@ r = await gql('{ me { id } }', undefined, { key: keyB }); ok(r.status === 401, '
 await db.query(`update api_usage set hits = $1`, [RATE_LIMIT_PER_MINUTE]);
 r = await gql('{ me { id } }'); ok(r.status === 429 && Number(r.headers.get('retry-after')) > 0 && code(r) === 'RATE_LIMITED', 'rate limited -> 429');
 
+// ---- the in-app explorer signs in with the user's session instead of a key
+{
+  const viaSession = createHandler({ rpc, log: (e) => logged.push(e), verifySession: async (t) => (t === 'good.session.jwt' ? B : null) });
+  const asSession = async (token, extra = {}) => {
+    const res = await viaSession(new Request('https://ironwood.test/api/graphql', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...extra }, body: JSON.stringify({ query: '{ me { id } }' }),
+    }));
+    return { status: res.status, body: await res.json() };
+  };
+  let s = await asSession('good.session.jwt');
+  ok(s.status === 200 && s.body.data.me.id === B, 'a valid session token acts as its user');
+  s = await asSession('bad.session.jwt');
+  ok(s.status === 401 && s.body.errors[0].extensions.code === 'UNAUTHENTICATED', 'an invalid session token -> 401');
+  s = await asSession('good.session.jwt', { 'api-key': 'iw_' + '0'.repeat(48) });
+  ok(s.status === 401, 'an api-key header always takes precedence over a session');
+  r = await gql('{ me { id } }', undefined, { key: null, headers: { authorization: 'Bearer good.session.jwt' } });
+  ok(r.status === 401, 'without verifySession (no Supabase), session tokens are refused');
+}
+
 // ---- clients can't call the api_* functions directly
 let err = null;
 try {

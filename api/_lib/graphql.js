@@ -215,10 +215,11 @@ const root = {
 /* ---------------- HTTP ---------------- */
 
 /**
- * @param {{ rpc: Rpc, log?: (e: unknown) => void }} deps
+ * @param {{ rpc: Rpc, log?: (e: unknown) => void, verifySession?: (token: string) => Promise<string | null> }} deps
+ *   verifySession turns an app sign-in token into a user id (null if invalid), for the in-app explorer.
  * @returns {(req: Request) => Promise<Response>}
  */
-export function createHandler({ rpc, log = console.error }) {
+export function createHandler({ rpc, log = console.error, verifySession }) {
   return async function handle(req) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
@@ -281,20 +282,34 @@ export function createHandler({ rpc, log = console.error }) {
     let uid = '';
     if (!introspectionOnly(op)) {
       const key = (req.headers.get('api-key') ?? req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '').trim();
-      if (!/^iw_[0-9a-f]{48}$/.test(key)) return fail(401, 'send your API key in the api-key header', 'UNAUTHENTICATED');
-      let auth;
-      try {
-        auth = await rpc('api_authenticate', { p_key_hash: createHash('sha256').update(key).digest('hex') });
-      } catch (e) {
-        log(e);
-        return fail(500, 'internal error', 'INTERNAL_SERVER_ERROR');
+      if (verifySession && !req.headers.get('api-key') && key.split('.').length === 3) {
+        // The app's own explorer signs requests with the user's sign-in session (a JWT) instead of a key.
+        // That session already has full access to the user's data, so this grants nothing new.
+        let id;
+        try {
+          id = await verifySession(key);
+        } catch (e) {
+          log(e);
+          return fail(500, 'internal error', 'INTERNAL_SERVER_ERROR');
+        }
+        if (!id) return fail(401, 'your session has expired; sign in again', 'UNAUTHENTICATED');
+        uid = id;
+      } else {
+        if (!/^iw_[0-9a-f]{48}$/.test(key)) return fail(401, 'send your API key in the api-key header', 'UNAUTHENTICATED');
+        let auth;
+        try {
+          auth = await rpc('api_authenticate', { p_key_hash: createHash('sha256').update(key).digest('hex') });
+        } catch (e) {
+          log(e);
+          return fail(500, 'internal error', 'INTERNAL_SERVER_ERROR');
+        }
+        if (!auth) return fail(401, 'invalid or revoked API key', 'UNAUTHENTICATED');
+        if (auth.hits > RATE_LIMIT_PER_MINUTE) {
+          return fail(429, `rate limit is ${RATE_LIMIT_PER_MINUTE} requests a minute`, 'RATE_LIMITED', { 'retry-after': String(60 - new Date().getUTCSeconds()) });
+        }
+        uid = auth.user_id;
+        headers = { 'x-ratelimit-limit': String(RATE_LIMIT_PER_MINUTE), 'x-ratelimit-remaining': String(Math.max(0, RATE_LIMIT_PER_MINUTE - auth.hits)) };
       }
-      if (!auth) return fail(401, 'invalid or revoked API key', 'UNAUTHENTICATED');
-      if (auth.hits > RATE_LIMIT_PER_MINUTE) {
-        return fail(429, `rate limit is ${RATE_LIMIT_PER_MINUTE} requests a minute`, 'RATE_LIMITED', { 'retry-after': String(60 - new Date().getUTCSeconds()) });
-      }
-      uid = auth.user_id;
-      headers = { 'x-ratelimit-limit': String(RATE_LIMIT_PER_MINUTE), 'x-ratelimit-remaining': String(Math.max(0, RATE_LIMIT_PER_MINUTE - auth.hits)) };
     }
 
     // ---- execute

@@ -338,6 +338,9 @@ a {
 .red {
   color: var(--red);
 }
+.green {
+  color: var(--green);
+}
 .tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -1424,4 +1427,45 @@ pre.code {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+/* ---------- API explorer ---------- */
+
+.code-input {
+  width: 100%;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 12px 14px;
+  resize: vertical;
+  tab-size: 2;
+}
+.code-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.explorer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.explorer-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+pre.code.result {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: none;
 }
