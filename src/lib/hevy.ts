@@ -94,7 +94,9 @@ const EQUIPMENT: Record<string, Equipment> = {
 };
 /** Hevy built-ins whose library entry has a different name. Only for true equivalents: when Hevy has both
  *  names as separate exercises they stay separate here too. */
-const HEVY_ALIAS: Record<string, string> = {
+export const HEVY_ALIAS: Record<string, string> = {
+  // Not a Hevy built-in: a custom exercise some exports carry, same movement as the machine rear delt fly.
+  'Reverse Pec Deck Fly': 'rear-delt-reverse-fly-machine',
   'Band Pullaparts': 'band-pull-apart',
   'Bench Press - Close Grip (Barbell)': 'close-grip-bench-press',
   'Bulgarian Split Squat (Dumbbell)': 'bulgarian-split-squat',
@@ -215,7 +217,8 @@ export async function importHevyJSON(texts: string[]): Promise<HevyImportResult>
     if (tid && templateMap.has(tid)) return templateMap.get(tid)!;
     const tpl = templates.get(tid);
     const title = tpl?.title ?? he.title ?? 'Unknown Exercise';
-    let ex = byName.get(norm(title)) ?? (HEVY_ALIAS[title] ? byId.get(HEVY_ALIAS[title]) : undefined);
+    // An alias wins over a custom exercise of the same name left by an earlier import.
+    let ex = (HEVY_ALIAS[title] ? byId.get(HEVY_ALIAS[title]) : undefined) ?? byName.get(norm(title));
     if (!ex) {
       ex = {
         id: uid(),

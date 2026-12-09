@@ -15,6 +15,7 @@ import {
   workoutIn,
   workoutOut,
 } from './mapping';
+import { mergeAliasedExercises } from './fixups';
 import { supabase } from './supabase';
 
 /*
@@ -233,6 +234,8 @@ export async function syncNow(): Promise<void> {
         again = false;
         await push();
         await pull();
+        // Data pulled from another device may still need the cleanup; push it if so.
+        if (await mergeAliasedExercises()) again = true;
       } while (again);
       await syncProfile(session.user.id);
       useSync.setState({ status: 'idle', lastSyncedAt: Date.now() });
