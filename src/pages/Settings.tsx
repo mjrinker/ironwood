@@ -5,6 +5,7 @@ import { actionSheet, ask, Nav, Sheet, Toggle, toast } from '../components/ui';
 import { RestPicker } from '../components/ExerciseEditor';
 import { db } from '../db';
 import { download, exportBackup, importBackup, importWorkoutsCSV, workoutsToCSV } from '../lib/csv';
+import { importHevyJSON } from '../lib/hevy';
 import { fmtRest } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { useSettings, type Theme } from '../store/settings';
@@ -17,6 +18,7 @@ export function Settings() {
   const exMap = useExerciseMap();
   const csvRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
+  const hevyRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
   const session = useSync((x) => x.session);
 
@@ -97,12 +99,14 @@ export function Settings() {
       <div className="group-label">Data</div>
       <div className="list">
         {row('Import from Hevy (CSV)', '', () => csvRef.current?.click(), 'download')}
+        {row('Import from Hevy (API JSON)', '', () => hevyRef.current?.click(), 'download')}
         {row('Export Workouts (CSV)', '', async () => download(`ironwood-workouts-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCSV(await db.workouts.toArray(), exMap), 'text/csv'), 'share')}
         {row('Back Up Everything (JSON)', '', async () => download(`ironwood-backup-${new Date().toISOString().slice(0, 10)}.json`, await exportBackup(), 'application/json'), 'share')}
         {row('Restore Backup', '', () => jsonRef.current?.click(), 'download')}
       </div>
       <p className="pad faint" style={{ fontSize: 12, marginTop: 8 }}>
-        Everything is stored on this device only. In Hevy: Profile → Settings → Export & Import Data → Export Workouts, then import that file here.
+        {session ? 'Stored on this device and synced to your account.' : 'Everything is stored on this device only.'} CSV: in Hevy, Profile → Settings → Export &amp; Import Data → Export Workouts. API JSON: select any
+        number of saved responses from Hevy's API (workouts, routines, routine_folders, exercise_templates) at once.
       </p>
 
       <div className="group-label">Danger Zone</div>
@@ -152,6 +156,33 @@ export function Settings() {
               `${r.workouts} workout${r.workouts === 1 ? '' : 's'} imported.` +
                 (r.skipped ? ` ${r.skipped} skipped (already here).` : '') +
                 (r.newExercises ? ` ${r.newExercises} exercise${r.newExercises === 1 ? '' : 's'} didn't match the library and were added as custom — set their muscle groups from the Exercises page.` : ''),
+              [{ label: 'OK', kind: 'primary', value: 'ok' }],
+            );
+          } catch (err) {
+            toast((err as Error).message);
+          }
+        }}
+      />
+      <input
+        ref={hevyRef}
+        type="file"
+        accept=".json,application/json"
+        multiple
+        hidden
+        onChange={async (e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (!files.length) return;
+          try {
+            const r = await importHevyJSON(await Promise.all(files.map((f) => f.text())));
+            const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+            const parts = [r.workouts && plural(r.workouts, 'workout'), r.routines && plural(r.routines, 'routine'), r.folders && plural(r.folders, 'folder')].filter(Boolean);
+            await ask(
+              'Import finished',
+              `${parts.length ? parts.join(', ') : 'Nothing new'} imported.` +
+                (r.skipped ? ` ${r.skipped} workout${r.skipped === 1 ? '' : 's'} skipped (already here).` : '') +
+                (r.newExercises ? ` ${plural(r.newExercises, 'exercise')} didn't match the library and were added as custom.` : '') +
+                (r.unrecognised ? ` ${r.unrecognised} item${r.unrecognised === 1 ? " wasn't" : "s weren't"} recognised.` : ''),
               [{ label: 'OK', kind: 'primary', value: 'ok' }],
             );
           } catch (err) {
