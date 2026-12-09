@@ -25,7 +25,7 @@ export function Account() {
   if (!supabase)
     return (
       <div className="page no-tabs">
-        <Nav back title="Account" />
+        <Nav back up="/settings" title="Account" />
         <div className="tip">This build has no cloud backend configured, so everything stays on this device.</div>
       </div>
     );
@@ -93,7 +93,7 @@ export function Account() {
 
   return (
     <div className="page no-tabs">
-      <Nav back title="Account" />
+      <Nav back up="/settings" title="Account" />
       <div className="group-label">Signed in as</div>
       <div className="list">
         <div className="list-row">
@@ -164,7 +164,7 @@ function SignIn() {
 
   return (
     <div className="page no-tabs">
-      <Nav back title="Account" />
+      <Nav back up="/settings" title="Account" />
       <div style={{ padding: '24px 16px 8px', textAlign: 'center' }}>
         <img src="/icon-192.png" alt="" width={72} height={72} style={{ borderRadius: 16 }} />
         <h2 style={{ margin: '14px 0 6px', fontSize: 22 }}>Sign in to Ironwood</h2>

@@ -44,7 +44,7 @@ export function ExerciseDetail() {
   const [chartKey, setChartKey] = useState<ChartKey | null>(null);
   const ck = chartKey ?? chartKeys[0];
 
-  if (!ex) return <div className="page no-tabs"><Nav back title="Exercise" /><div className="empty">Exercise not found.</div></div>;
+  if (!ex) return <div className="page no-tabs"><Nav back up="/exercises" title="Exercise" /><div className="empty">Exercise not found.</div></div>;
 
   const fmtMetric = (k: ChartKey, v: number) => {
     if (k === 'heaviest' || k === 'oneRm' || k === 'setVolume' || k === 'sessionVolume') return `${trimNum(toDisplayWeight(v, settings.weightUnit), 1)} ${settings.weightUnit}`;
@@ -121,6 +121,7 @@ export function ExerciseDetail() {
     <div className="page no-tabs">
       <Nav
         back
+        up="/exercises"
         title={ex.name}
         right={
           ex.custom ? (

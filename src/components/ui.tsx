@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { Icon, type IconName } from './Icon';
 import type { Exercise } from '../types';
@@ -9,18 +9,25 @@ import type { Exercise } from '../types';
 export function Nav({
   title,
   back,
+  up,
   left,
   right,
 }: {
   title?: ReactNode;
   back?: boolean | string | (() => void);
+  /** Where back goes when there is no earlier screen in this visit. Defaults to the parent path. */
+  up?: string;
   left?: ReactNode;
   right?: ReactNode;
 }) {
   const nav = useNavigate();
+  const location = useLocation();
   const onBack = () => {
     if (typeof back === 'function') back();
     else if (typeof back === 'string') nav(back);
+    // The first page of this visit (a shared link, or the return from Google sign-in):
+    // going back in history would leave the app, so go up to the parent screen instead.
+    else if (location.key === 'default') nav(up ?? (location.pathname.replace(/\/[^/]*\/?$/, '') || '/'), { replace: true });
     else nav(-1);
   };
   return (
