@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { MiniWorkoutBar, RestBar, RestWatcher, TabBar } from './components/Chrome';
 import { GlobalUI } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Account } from './pages/Account';
 import { ApiExplorer } from './pages/ApiExplorer';
 import { ApiKeys } from './pages/ApiKeys';
@@ -56,6 +57,7 @@ export function App() {
 
   return (
     <>
+      <ErrorBoundary resetKey={pathname}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/workout" element={<WorkoutTab />} />
@@ -78,6 +80,7 @@ export function App() {
         <Route path="/settings/health" element={<HealthSetup />} />
         <Route path="*" element={<Home />} />
       </Routes>
+      </ErrorBoundary>
       {isTab && active && <MiniWorkoutBar />}
       {isTab && <TabBar />}
       {onLog && <RestBar />}

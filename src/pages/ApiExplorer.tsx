@@ -202,7 +202,7 @@ export function ApiExplorer() {
           </button>
         ))}
       </div>
-      {EXAMPLES[pick].writes && (
+      {EXAMPLES[pick]?.writes && (
         <p className="pad" style={{ fontSize: 13, margin: '0 0 8px', color: 'var(--amber)' }}>
           This one changes your data when you run it.
         </p>
