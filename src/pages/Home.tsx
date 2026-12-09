@@ -35,6 +35,9 @@ export function Home() {
         <h1 className="big-title" style={{ flex: 1 }}>
           Home
         </h1>
+        <button className="nav-btn" onClick={() => nav('/search')} aria-label="Search workouts">
+          <Icon name="search" />
+        </button>
         <button className="nav-btn" onClick={() => nav('/profile/calendar')} aria-label="Calendar">
           <Icon name="calendar" />
         </button>

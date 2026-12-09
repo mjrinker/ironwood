@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { buildSchema, execute, GraphQLError, Kind, parse, specifiedRules, validate } from 'graphql';
 import { typeDefs } from './schema.js';
 import {
-  exerciseIn, exerciseOut, folderIn, folderOut, isUuid, measurementIn, measurementOut, notFound,
+  exerciseIn, exerciseOut, filterIn, folderIn, folderOut, isUuid, measurementIn, measurementOut, notFound,
   routineIn, routineOut, userError, workoutIn, workoutOut,
 } from './shape.js';
 
@@ -109,14 +109,14 @@ const root = {
   // ---- workouts
   workouts: async (a, { uid, call, load }) => {
     const p = paging(a);
-    return pageOf(p, await call('api_workouts', { uid, p_offset: p.offset, p_limit: p.size }), (w) => workoutOut(w, load));
+    return pageOf(p, await call('api_workouts', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), (w) => workoutOut(w, load));
   },
   workout: async ({ id }, { uid, call, load }) => {
     if (!isUuid(id)) return null;
     const w = await call('api_workout', { uid, wid: id });
     return w && workoutOut(w, load);
   },
-  workoutCount: async (_, { uid, call }) => (await call('api_workouts', { uid, p_offset: 0, p_limit: 1 })).total,
+  workoutCount: async (a, { uid, call }) => (await call('api_workouts', { uid, p_offset: 0, p_limit: 1, p_filter: filterIn(a.filter) })).total,
   workoutEvents: async (a, { uid, call, load }) => {
     const p = paging(a);
     const since = new Date(a.since);
@@ -142,7 +142,7 @@ const root = {
   // ---- routines
   routines: async (a, { uid, call, load }) => {
     const p = paging(a);
-    return pageOf(p, await call('api_routines', { uid, p_offset: p.offset, p_limit: p.size }), (r) => routineOut(r, load));
+    return pageOf(p, await call('api_routines', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), (r) => routineOut(r, load));
   },
   routine: async ({ id }, { load }) => (isUuid(id) ? load.routine(id) : null),
   createRoutine: async ({ input }, { uid, call, load }) =>
@@ -159,7 +159,7 @@ const root = {
   // ---- folders
   routineFolders: async (a, { uid, call }) => {
     const p = paging(a);
-    return pageOf(p, await call('api_folders', { uid, p_offset: p.offset, p_limit: p.size }), folderOut);
+    return pageOf(p, await call('api_folders', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), folderOut);
   },
   routineFolder: async ({ id }, { load }) => (isUuid(id) ? load.folder(id) : null),
   createRoutineFolder: async ({ input }, { uid, call }) => folderOut(await call('api_save_folder', { uid, f: folderIn(input, randomUUID()) })),
@@ -175,7 +175,7 @@ const root = {
   // ---- exercises
   exercises: async (a, { uid, call }) => {
     const p = paging(a);
-    return pageOf(p, await call('api_exercises', { uid, p_offset: p.offset, p_limit: p.size }), exerciseOut);
+    return pageOf(p, await call('api_exercises', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), exerciseOut);
   },
   exercise: async ({ id }, { uid, call }) => {
     if (typeof id !== 'string' || id.length > 80) return null;
@@ -193,7 +193,7 @@ const root = {
   // ---- measurements
   bodyMeasurements: async (a, { uid, call }) => {
     const p = paging(a);
-    return pageOf(p, await call('api_measurements', { uid, p_offset: p.offset, p_limit: p.size }), measurementOut);
+    return pageOf(p, await call('api_measurements', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), measurementOut);
   },
   bodyMeasurement: async ({ id }, { uid, call }) => {
     if (!isUuid(id)) return null;

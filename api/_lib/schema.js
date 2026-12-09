@@ -16,10 +16,10 @@ type Query {
   "The owner of the API key."
   me: User!
 
-  "Your workouts, newest first."
-  workouts(page: Int = 1, pageSize: Int = 10): WorkoutPage!
+  "Your workouts, newest first. Narrow them with \`filter\`."
+  workouts(page: Int = 1, pageSize: Int = 10, filter: WorkoutFilter): WorkoutPage!
   workout(id: ID!): Workout
-  workoutCount: Int!
+  workoutCount(filter: WorkoutFilter): Int!
   """
   Workouts changed or deleted after \`since\`, most recent change first.
   Keep a copy in sync by storing the time of your last call and passing it next time.
@@ -27,18 +27,18 @@ type Query {
   workoutEvents(since: DateTime!, page: Int = 1, pageSize: Int = 10): WorkoutEventPage!
 
   "Your routines, in the order the app shows them."
-  routines(page: Int = 1, pageSize: Int = 10): RoutinePage!
+  routines(page: Int = 1, pageSize: Int = 10, filter: RoutineFilter): RoutinePage!
   routine(id: ID!): Routine
 
-  routineFolders(page: Int = 1, pageSize: Int = 10): RoutineFolderPage!
+  routineFolders(page: Int = 1, pageSize: Int = 10, filter: RoutineFolderFilter): RoutineFolderPage!
   routineFolder(id: ID!): RoutineFolder
 
   "The built-in exercise library plus your custom exercises, by name."
-  exercises(page: Int = 1, pageSize: Int = 10): ExercisePage!
+  exercises(page: Int = 1, pageSize: Int = 10, filter: ExerciseFilter): ExercisePage!
   exercise(id: ID!): Exercise
 
   "Your body measurements, newest first."
-  bodyMeasurements(page: Int = 1, pageSize: Int = 10): BodyMeasurementPage!
+  bodyMeasurements(page: Int = 1, pageSize: Int = 10, filter: BodyMeasurementFilter): BodyMeasurementPage!
   bodyMeasurement(id: ID!): BodyMeasurement
 }
 
@@ -357,5 +357,54 @@ input BodyMeasurementInput {
   rightThighCm: Float
   leftCalfCm: Float
   rightCalfCm: Float
+}
+
+# ---------------------------------------------------------------- filters
+# Every field is optional; give several and an item must match all of them.
+# Text searches ignore case and match anywhere in the text.
+
+input WorkoutFilter {
+  "Matches the title, the description, or any exercise's notes."
+  search: String
+  "Started at or after this time."
+  from: DateTime
+  "Started before this time."
+  before: DateTime
+  "Started from this routine."
+  routineId: ID
+  "Includes this exercise."
+  exerciseId: ID
+}
+
+input RoutineFilter {
+  "Matches the title or notes."
+  search: String
+  "In this folder."
+  folderId: ID
+  "Only routines in no folder."
+  unfiled: Boolean
+}
+
+input RoutineFolderFilter {
+  "Matches the title."
+  search: String
+}
+
+input ExerciseFilter {
+  "Matches the title."
+  search: String
+  type: ExerciseType
+  equipment: Equipment
+  "Matches the primary or a secondary muscle group."
+  muscleGroup: MuscleGroup
+  "true for only your custom exercises, false for only the built-in library."
+  isCustom: Boolean
+}
+
+input BodyMeasurementFilter {
+  "Measured at or after this time."
+  from: DateTime
+  "Measured before this time."
+  before: DateTime
 }
 `;

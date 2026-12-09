@@ -263,3 +263,41 @@ export function measurementIn(input, mid) {
   if (!any) throw userError('give at least one measurement value');
   return out;
 }
+
+// ---------------------------------------------------------------- filters
+
+const low = (/** @type {unknown} */ v) => (typeof v === 'string' ? v.toLowerCase() : undefined);
+
+/** A list filter as the api_* functions take it: snake_case keys, nothing unset. @param {Obj | null | undefined} f */
+export function filterIn(f) {
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  if (!f) return out;
+  if (f.search != null) {
+    const s = String(f.search).trim();
+    if (s.length > 200) throw userError('search must be 200 characters or fewer');
+    if (s) out.search = s;
+  }
+  for (const k of ['from', 'before']) {
+    if (f[k] == null) continue;
+    const d = new Date(f[k]);
+    if (typeof f[k] !== 'string' || Number.isNaN(d.getTime())) throw userError(`${k} must be an ISO 8601 date and time`);
+    out[k] = d.toISOString();
+  }
+  for (const [k, col] of [['routineId', 'routine_id'], ['folderId', 'folder_id']]) {
+    if (f[k] == null) continue;
+    if (!isUuid(f[k])) throw userError(`${k} must be a UUID`);
+    out[col] = f[k];
+  }
+  if (f.exerciseId != null) {
+    if (typeof f.exerciseId !== 'string' || f.exerciseId.length > 80) throw userError('exerciseId is not a valid exercise id');
+    out.exercise_id = f.exerciseId;
+  }
+  if (f.unfiled != null) out.unfiled = f.unfiled;
+  if (f.isCustom != null) out.custom = f.isCustom;
+  if (f.type != null) out.type = low(f.type);
+  if (f.equipment != null) out.equipment = low(f.equipment);
+  if (f.muscleGroup != null) out.muscle = low(f.muscleGroup);
+  if (out.from && out.before && out.from >= out.before) throw userError('from must be earlier than before');
+  return out;
+}

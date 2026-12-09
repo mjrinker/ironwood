@@ -1739,3 +1739,70 @@ pre.code.result {
   position: relative;
   z-index: 70;
 }
+
+/* ---- workout search */
+.search input[type='search'] {
+  padding-right: 36px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+.search .search-clear {
+  position: absolute;
+  right: 6px;
+  top: 7px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--text-3);
+  color: var(--bg);
+  padding: 0;
+}
+.search .search-clear svg {
+  position: static;
+  color: inherit;
+}
+.search-hint {
+  padding: 28px 32px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.search-count {
+  padding: 6px 16px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  border-bottom: 0.5px solid var(--line);
+}
+.search-row {
+  align-items: flex-start;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.search-row .chev {
+  margin-top: 3px;
+}
+.search-row .hit {
+  margin-top: 5px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.search-row .hit .where {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.search-row mark {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}

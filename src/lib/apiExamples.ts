@@ -22,6 +22,23 @@ export const EXAMPLES: { name: string; query: string; variables?: () => string; 
 }`,
   },
   {
+    name: 'Search notes',
+    query: `query SearchNotes {
+  workouts(pageSize: 20, filter: { search: "felt" }) {
+    totalCount
+    items {
+      title
+      startTime
+      description
+      exercises {
+        exercise { title }
+        notes
+      }
+    }
+  }
+}`,
+  },
+  {
     name: 'Profile',
     query: `query Profile {
   me { name createdAt }

@@ -122,11 +122,47 @@ r = await gql(`mutation($i: WorkoutInput!) { updateWorkout(id: "${w.id}", input:
 r = await gql(`mutation { deleteWorkout(id: "${w.id}") }`, undefined, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't delete A's workout");
 r = await gql(`mutation($i: WorkoutInput!) { createWorkout(input: $i) { id } }`, { i: { ...input, routineId: null } }, { key: keyB });
 ok(code(r) === 'BAD_USER_INPUT' && /unknown exercise/.test(r.body.errors[0].message), "B can't log against A's custom exercise");
+// ---- filters
+r = await gql(`mutation($i: WorkoutInput!) { createWorkout(input: $i) { id } }`, { i: { title: 'Legs', description: 'Knee felt 50% better', startTime: '2026-12-03T17:00:00Z', exercises: [
+  { exerciseId: 'squat-barbell', notes: 'Belt on the TOP sets', sets: [{ weightKg: 140, reps: 3 }] }] } });
+const legs = r.body.data?.createWorkout?.id;
+ok(!!legs, 'creates a second workout ' + (r.body.errors ? JSON.stringify(r.body.errors) : ''));
+const ids = async (filter, opts) => (await gql('query($f: WorkoutFilter) { workouts(filter: $f) { totalCount items { id } } }', { f: filter }, opts)).body.data?.workouts;
+let found = await ids({ search: 'belt on the top' }); ok(found.totalCount === 1 && found.items[0].id === legs, 'search matches exercise notes, ignoring case');
+found = await ids({ search: '50%' }); ok(found.totalCount === 1 && found.items[0].id === legs, 'search matches the description; % is a plain character');
+found = await ids({ search: 'push' }); ok(found.totalCount === 1 && found.items[0].id === w.id, 'search matches the title');
+found = await ids({ search: '_' }); ok(found.totalCount === 0, '_ is a plain character');
+found = await ids({ search: '   ' }); ok(found.totalCount === 2, 'a blank search matches everything');
+found = await ids({ from: '2026-12-02T00:00:00Z' }); ok(found.totalCount === 1 && found.items[0].id === legs, 'from');
+found = await ids({ before: '2026-12-02T00:00:00Z' }); ok(found.totalCount === 1 && found.items[0].id === w.id, 'before');
+found = await ids({ routineId: routine.id }); ok(found.totalCount === 1 && found.items[0].id === w.id, 'routineId');
+found = await ids({ exerciseId: 'squat-barbell' }); ok(found.totalCount === 1 && found.items[0].id === legs, 'exerciseId');
+found = await ids({ exerciseId: 'squat-barbell', search: 'push' }); ok(found.totalCount === 0, 'filters combine');
+found = await ids({ search: 'belt' }, { key: keyB }); ok(found.totalCount === 0, "B's search doesn't find A's workouts");
+r = await gql('{ workoutCount(filter: { search: "KNEE" }) }'); ok(r.body.data.workoutCount === 1, 'workoutCount takes a filter');
+r = await gql('{ workouts(filter: { from: "soon" }) { totalCount } }'); ok(code(r) === 'BAD_USER_INPUT', 'bad from -> BAD_USER_INPUT');
+r = await gql('{ workouts(filter: { routineId: "nope" }) { totalCount } }'); ok(code(r) === 'BAD_USER_INPUT', 'bad routineId -> BAD_USER_INPUT');
+r = await gql(`{ workouts(filter: { search: "${'x'.repeat(201)}" }) { totalCount } }`); ok(code(r) === 'BAD_USER_INPUT', 'overlong search -> BAD_USER_INPUT');
+r = await gql('{ workouts(filter: { from: "2026-12-05T00:00:00Z", before: "2026-12-01T00:00:00Z" }) { totalCount } }'); ok(code(r) === 'BAD_USER_INPUT', 'from after before -> BAD_USER_INPUT');
+r = await gql('{ routines(filter: { search: "push" }) { totalCount } a: routines(filter: { search: "zzz" }) { totalCount } }');
+ok(r.body.data.routines.totalCount === 1 && r.body.data.a.totalCount === 0, 'routine search');
+r = await gql(`{ f: routines(filter: { folderId: "${folder}" }) { totalCount } u: routines(filter: { unfiled: true }) { totalCount } }`);
+ok(r.body.data.f.totalCount === 1 && r.body.data.u.totalCount === 0, 'routine folderId and unfiled');
+r = await gql('{ routineFolders(filter: { search: "ppl" }) { totalCount } }'); ok(r.body.data.routineFolders.totalCount === 1, 'folder search');
+r = await gql('{ exercises(filter: { isCustom: true }) { totalCount items { title } } }');
+ok(r.body.data.exercises.totalCount === 1 && r.body.data.exercises.items[0].title === 'Zercher Carry', 'exercises: only custom');
+r = await gql('{ exercises(filter: { search: "bench press", equipment: BARBELL, muscleGroup: CHEST, isCustom: false }) { totalCount items { title equipment } } }');
+ok(r.body.data.exercises.totalCount > 0 && r.body.data.exercises.items.every((x) => /bench press/i.test(x.title) && x.equipment === 'BARBELL'), 'exercises: search, equipment, muscle');
+r = await gql('{ exercises(filter: { muscleGroup: TRICEPS, search: "bench press (barbell)" }) { items { id } } }');
+ok(r.body.data.exercises.items.some((x) => x.id === 'bench-press-barbell'), 'muscleGroup matches secondary muscles too');
+r = await gql(`mutation { deleteWorkout(id: "${legs}") }`); ok(r.body.data.deleteWorkout === true, 'cleans up the second workout');
+
 r = await gql('{ workoutCount }'); ok(r.body.data.workoutCount === 1, 'workoutCount');
 const before = new Date(Date.now() - 1000).toISOString();
 r = await gql(`mutation($i: WorkoutInput!) { updateWorkout(id: "${w.id}", input: $i) { title exercises { index } } }`, { i: { ...input, title: 'Push Day (edited)', exercises: [input.exercises[0]] } });
 ok(r.body.data.updateWorkout.title === 'Push Day (edited)' && r.body.data.updateWorkout.exercises.length === 1, 'updateWorkout replaces it');
 r = await gql('{ workouts { page pageCount totalCount items { id } } }'); ok(r.body.data.workouts.totalCount === 1 && r.body.data.workouts.items.length === 1, 'lists workouts');
+
 r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-01T18:00:00Z", endTime: "2026-12-01T17:00:00Z" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'end before start');
 r = await gql(`mutation { createWorkout(input: { startTime: "yesterday" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'bad date');
 r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-01T18:00:00Z", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ rpe: 14 }] }] }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'rpe out of range');
@@ -134,8 +170,9 @@ r = await gql('{ workout(id: "not-a-uuid") { id } }'); ok(r.body.data.workout ==
 r = await gql(`mutation { deleteWorkout(id: "${w.id}") }`); ok(r.body.data.deleteWorkout === true, 'deletes a workout');
 r = await gql(`{ workout(id: "${w.id}") { id } }`); ok(r.body.data.workout === null, 'deleted workout is gone');
 r = await gql(`query($s: DateTime!) { workoutEvents(since: $s) { totalCount items { type id deletedAt workout { id } } } }`, { s: before });
-const ev = r.body.data?.workoutEvents.items[0];
-ok(r.body.data?.workoutEvents.totalCount === 1 && ev.type === 'DELETED' && ev.id === w.id && ev.deletedAt, 'workoutEvents reports the deletion');
+const evs = r.body.data?.workoutEvents.items.filter((e) => e.id !== legs) ?? [];
+const ev = evs[0];
+ok(evs.length === 1 && ev.type === 'DELETED' && ev.id === w.id && ev.deletedAt, 'workoutEvents reports the deletion');
 ok((await db.query('select deleted_at is not null d from workouts where id = $1', [w.id])).rows[0].d, 'delete is a soft delete, so the app syncs it away');
 
 // ---- measurements

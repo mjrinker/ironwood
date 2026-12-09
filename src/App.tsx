@@ -13,6 +13,7 @@ import { ExerciseDetail } from './pages/ExerciseDetail';
 import { Exercises } from './pages/Exercises';
 import { HealthSetup } from './pages/HealthSetup';
 import { Home } from './pages/Home';
+import { WorkoutSearch } from './pages/WorkoutSearch';
 import { Measurements } from './pages/Measurements';
 import { Profile } from './pages/Profile';
 import { RoutineEditor } from './pages/RoutineEditor';
@@ -60,6 +61,7 @@ export function App() {
       <ErrorBoundary resetKey={pathname}>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/search" element={<WorkoutSearch />} />
         <Route path="/workout" element={<WorkoutTab />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/log" element={<ActiveWorkout />} />
