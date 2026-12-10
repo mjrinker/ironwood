@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Exercise, Folder, Measurement, Routine, Workout } from './types';
+import type { Exercise, Folder, Gym, Measurement, Routine, Workout } from './types';
 
 /** A synced row that was deleted locally and still has to be deleted on the server. */
 export interface Tombstone {
@@ -15,8 +15,8 @@ export interface Meta {
   value: unknown;
 }
 
-export type SyncTable = 'workouts' | 'routines' | 'folders' | 'exercises' | 'measurements';
-export const SYNC_TABLES: SyncTable[] = ['exercises', 'folders', 'routines', 'workouts', 'measurements'];
+export type SyncTable = 'workouts' | 'routines' | 'folders' | 'exercises' | 'measurements' | 'gyms';
+export const SYNC_TABLES: SyncTable[] = ['exercises', 'folders', 'routines', 'workouts', 'measurements', 'gyms'];
 
 class IronwoodDB extends Dexie {
   workouts!: Table<Workout, string>;
@@ -24,6 +24,7 @@ class IronwoodDB extends Dexie {
   folders!: Table<Folder, string>;
   exercises!: Table<Exercise, string>;
   measurements!: Table<Measurement, string>;
+  gyms!: Table<Gym, string>;
   tombstones!: Table<Tombstone, string>;
   meta!: Table<Meta, string>;
 
@@ -69,6 +70,8 @@ class IronwoodDB extends Dexie {
         await tx.table('measurements').bulkAdd(measurements.map((m) => ({ ...m, id: fix(m.id), dirty: 1 })));
         await tx.table('exercises').toCollection().modify({ dirty: 1 });
       });
+    // v3: gyms.
+    this.version(3).stores({ gyms: 'id, order, dirty' });
   }
 }
 

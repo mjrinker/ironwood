@@ -13,6 +13,9 @@ import type { Exercise, LoadRule, MyoRule, SetType, Workout, WorkoutExercise, WS
 import { ExercisePicker } from './ExercisePicker';
 import { LoadPicker, MyoInputs, MyoPicker, RangePicker } from './SetRules';
 import { isWorking, normalRange } from '../lib/progression';
+import { useGym, useInc } from '../lib/gyms';
+import { machineOf } from '../lib/gym';
+import { hasPlates, MachineLink, PlateSheet } from './GymUI';
 import { Icon } from './Icon';
 import { actionSheet, ExAvatar, NumInput, Sheet, toast } from './ui';
 
@@ -103,6 +106,7 @@ export function ExerciseEditor({
       }),
     }));
 
+  const gym = useGym();
   // Superset colour is by order of first appearance, so it's stable while editing.
   const ssOrder: number[] = [];
   for (const we of exercises) if (we.supersetId != null && !ssOrder.includes(we.supersetId)) ssOrder.push(we.supersetId);
@@ -133,6 +137,7 @@ export function ExerciseEditor({
               <Icon name="timer" size={18} />
               Rest Timer: {midSuperset(we, exercises) ? (roundRest(we) != null ? fmtRest(roundRest(we)!) : 'Off until the round ends') : fmtRest(we.restSec)}
             </button>
+            {ex && gym && showMachine(ex, gym) && <MachineLink gym={gym} ex={ex} kg={(we.sets.find((s) => !s.done && s.weight != null) ?? [...we.sets].reverse().find((s) => s.weight != null))?.weight} />}
             {ex && (
               <SetTable
                 we={we}
@@ -426,6 +431,7 @@ function SetTable({
     onChange(sets);
   };
 
+  const incOf = useInc();
   const suggested = useMemo(
     () =>
       fields.includes('weight')
@@ -433,11 +439,11 @@ function SetTable({
             mode === 'routine' ? we.sets.map((s) => ({ ...s, target: undefined })) : we.sets,
             ex.equipment,
             settings.weightUnit,
-            settings.increments[settings.weightUnit],
+            incOf(ex),
             (i) => (mode === 'routine' ? undefined : matchPrevious(prev, we.sets, i)?.weight),
           )
         : [],
-    [fields, mode, we.sets, ex.equipment, settings.weightUnit, settings.increments, prev],
+    [fields, mode, we.sets, ex, settings.weightUnit, incOf, prev],
   );
 
   const placeholderFor = (s: WSet, p: WSet | undefined, f: Field): number | undefined => {
@@ -472,6 +478,8 @@ function SetTable({
     else onChange(sets);
   };
 
+  const gym = useGym();
+  const [plateIdx, setPlateIdx] = useState<number | null>(null);
   const typeMenu = (i: number) => {
     const set = (type: SetType) => {
       const sets = we.sets.slice();
@@ -511,6 +519,15 @@ function SetTable({
                 icon: 'bolt' as const,
                 tag: <span className="muted">{myoOf(we.sets[i]) ? (myoOf(we.sets[i])!.kind === 'extra' ? `+${myoOf(we.sets[i])!.count} reps` : `${myoOf(we.sets[i])!.count} mini`) : 'None'}</span>,
                 onClick: () => setMyoIdx(i),
+              },
+            ]
+          : []),
+        ...(gym && fields.includes('weight') && hasPlates(gym.config, ex)
+          ? [
+              {
+                label: 'Plate Calculator',
+                icon: 'dumbbell' as const,
+                onClick: () => setPlateIdx(i),
               },
             ]
           : []),
@@ -654,6 +671,9 @@ function SetTable({
           <LoadPicker value={ruleOf(we.sets[loadIdx])} unit={settings.weightUnit} first={loadIdx === 0} onPick={(r) => setLoad(loadIdx, r)} />
         )}
       </Sheet>
+      {plateIdx != null && gym && (
+        <PlateSheet gym={gym} ex={ex} kg={we.sets[plateIdx]?.weight ?? suggested[plateIdx] ?? matchPrevious(prev, we.sets, plateIdx)?.weight} onClose={() => setPlateIdx(null)} />
+      )}
       <Sheet open={rangeIdx != null} onClose={() => setRangeIdx(null)} title="Rep Range">
         {rangeIdx != null && (
           <RangePicker
@@ -739,4 +759,11 @@ function focusNext(el: HTMLInputElement) {
   const next = all[all.indexOf(el) + 1];
   if (next) next.focus();
   else el.blur();
+}
+
+/** Show the machine picker for equipment a gym machine can stand in for, or once one is picked. */
+function showMachine(ex: Exercise, gym: NonNullable<ReturnType<typeof useGym>>) {
+  if (machineOf(gym.config, ex.id)) return true;
+  if (!['weight_reps', 'weighted_bodyweight', 'assisted_bodyweight'].includes(ex.type)) return false;
+  return ex.equipment === 'machine' || ex.equipment === 'cable' || ex.equipment === 'barbell' || ex.equipment === 'other';
 }

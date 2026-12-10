@@ -1,5 +1,6 @@
 import type { NavigateFunction } from 'react-router-dom';
 import { ask, toast } from '../components/ui';
+import { currentGym, incFor } from './gyms';
 import { db } from '../db';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
@@ -40,8 +41,13 @@ export async function startWorkout(
   const progression = !!(init?.progression && init.routineId && init.exMap);
   if (progression) {
     const history = await db.workouts.where('routineId').equals(init!.routineId!).toArray();
-    const { weightUnit, increments } = useSettings.getState();
-    ({ exercises, changes } = applyProgression(exercises, history, init!.routineId!, init!.exMap!, weightUnit, increments[weightUnit]));
+    const { weightUnit } = useSettings.getState();
+    const inc = incFor(await currentGym());
+    const exMap = init!.exMap!;
+    ({ exercises, changes } = applyProgression(exercises, history, init!.routineId!, exMap, weightUnit, (id) => {
+      const ex = exMap.get(id);
+      return ex ? inc({ id, equipment: ex.equipment }) : undefined;
+    }));
   }
   start({ name: init?.name, routineId: init?.routineId, programWeek: init?.programWeek, progression, exercises: cloneExercises(exercises, 'target') });
   nav('/log');

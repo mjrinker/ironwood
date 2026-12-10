@@ -2,12 +2,14 @@ import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { db, onLocalChange, remoteDeletes, SYNC_TABLES, type SyncTable } from '../db';
 import { useSettings } from '../store/settings';
-import type { Exercise, Folder, Measurement, Routine, Workout } from '../types';
+import type { Exercise, Folder, Gym, Measurement, Routine, Workout } from '../types';
 import {
   exerciseIn,
   exerciseOut,
   folderIn,
   folderOut,
+  gymIn,
+  gymOut,
   measurementIn,
   measurementOut,
   routineIn,
@@ -40,7 +42,7 @@ export const cloudEnabled = !!supabase;
 const PAGE = 500;
 const WORKOUT_BATCH = 100;
 
-type AnyRow = Workout | Routine | Folder | Exercise | Measurement;
+type AnyRow = Workout | Routine | Folder | Exercise | Measurement | Gym;
 
 const OUT: Record<SyncTable, (row: never, deletedAt?: number) => unknown> = {
   workouts: workoutOut as never,
@@ -48,6 +50,7 @@ const OUT: Record<SyncTable, (row: never, deletedAt?: number) => unknown> = {
   folders: folderOut as never,
   exercises: exerciseOut as never,
   measurements: measurementOut as never,
+  gyms: gymOut as never,
 };
 
 const SELECT: Record<SyncTable, string> = {
@@ -56,6 +59,7 @@ const SELECT: Record<SyncTable, string> = {
   routines: '*, routine_exercises(*, routine_sets(*))',
   workouts: '*, workout_exercises(*, workout_sets(*))',
   measurements: '*',
+  gyms: '*',
 };
 
 const IN: Record<SyncTable, (r: Record<string, unknown>) => AnyRow> = {
@@ -64,6 +68,7 @@ const IN: Record<SyncTable, (r: Record<string, unknown>) => AnyRow> = {
   routines: routineIn,
   workouts: workoutIn,
   measurements: measurementIn,
+  gyms: gymIn,
 };
 
 function strip(row: unknown) {
@@ -117,7 +122,7 @@ async function push(): Promise<void> {
   // Everything but workouts goes in the first batch; workouts are chunked (big imports).
   const batches: { rows: Partial<Record<SyncTable, AnyRow[]>>; tombs: typeof tombs }[] = [];
   const workouts = dirty.workouts;
-  const first = { exercises: dirty.exercises, folders: dirty.folders, routines: dirty.routines, measurements: dirty.measurements, workouts: workouts.slice(0, WORKOUT_BATCH) };
+  const first = { exercises: dirty.exercises, folders: dirty.folders, routines: dirty.routines, measurements: dirty.measurements, gyms: dirty.gyms, workouts: workouts.slice(0, WORKOUT_BATCH) };
   batches.push({ rows: first, tombs });
   for (let i = WORKOUT_BATCH; i < workouts.length; i += WORKOUT_BATCH) batches.push({ rows: { workouts: workouts.slice(i, i + WORKOUT_BATCH) }, tombs: [] });
 

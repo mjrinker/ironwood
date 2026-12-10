@@ -12,6 +12,7 @@ import { EditWorkout } from './pages/EditWorkout';
 import { ExerciseDetail } from './pages/ExerciseDetail';
 import { Exercises } from './pages/Exercises';
 import { HealthSetup } from './pages/HealthSetup';
+import { GymEditor, Gyms } from './pages/Gyms';
 import { Home } from './pages/Home';
 import { WorkoutSearch } from './pages/WorkoutSearch';
 import { Measurements } from './pages/Measurements';
@@ -80,6 +81,8 @@ export function App() {
         <Route path="/account/api" element={<ApiKeys />} />
         <Route path="/account/api/explorer" element={<ApiExplorer />} />
         <Route path="/settings/health" element={<HealthSetup />} />
+        <Route path="/settings/gyms" element={<Gyms />} />
+        <Route path="/settings/gyms/:id" element={<GymEditor />} />
         <Route path="*" element={<Home />} />
       </Routes>
       </ErrorBoundary>

@@ -168,6 +168,62 @@ export interface Folder {
   syncedAt?: number;
 }
 
+/** Equipment keys that have their own weight steps at a gym (barbells use the bar and plates). */
+export type StepKey = 'dumbbell' | 'machine' | 'cable' | 'kettlebell' | 'plate' | 'other';
+
+export interface GymTier {
+  /** This step applies below this weight; the last tier has none. */
+  upTo?: number | null;
+  step: number;
+}
+
+export interface GymStepRule {
+  min: number;
+  max?: number | null;
+  tiers: GymTier[];
+}
+
+export interface GymPlate {
+  size: number;
+  /** Pairs available; none = plenty. */
+  pairs?: number | null;
+}
+
+export interface GymMachine {
+  id: string;
+  name: string;
+  /** Plates on a sled/arm with a starting weight, or a pin-selected stack. */
+  kind: 'plates' | 'stack';
+  /** Plate-loaded: what it weighs empty (counts toward the logged weight). */
+  base?: number;
+  /** Plate-loaded: plates go on both sides (2) or one peg (1). */
+  sides?: 1 | 2;
+  /** Stack: its steps, lightest and heaviest. */
+  steps?: GymStepRule;
+}
+
+/** Everything about a gym's weights, in its own unit. */
+export interface GymConfig {
+  unit: 'kg' | 'lbs';
+  /** Barbell weight. */
+  bar: number;
+  plates: GymPlate[];
+  steps: Partial<Record<StepKey, GymStepRule>>;
+  machines: GymMachine[];
+  /** The machine last used for each exercise (exercise id → machine id). */
+  machineFor: Record<string, string>;
+}
+
+export interface Gym {
+  id: string;
+  name: string;
+  order: number;
+  config: GymConfig;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
+}
+
 export type MeasureKey =
   | 'weight'
   | 'bodyFat'

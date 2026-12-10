@@ -2,6 +2,7 @@
 // your equipment can actually load, and describe rules in words.
 
 import type { Equipment, LoadRule, MyoRule, WSet } from '../types';
+import { isLadder, roundKg, stepKg, uniformLadder, type Ladder } from './ladder.ts';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type IncrementKey = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'kettlebell' | 'plate' | 'other';
@@ -42,10 +43,20 @@ export function incrementKey(eq: Equipment): IncrementKey {
 }
 
 /** The step weights move in for this equipment, in the display unit. */
-export function stepFor(eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>): number {
+export function stepFor(eq: Equipment, unit: WeightUnit, inc?: Inc): number {
+  if (isLadder(inc)) return 0;
   const key = incrementKey(eq);
   const v = inc?.[key] ?? DEFAULT_INCREMENTS[unit][key];
   return key === 'barbell' ? v * 2 : v;
+}
+
+/** Where weights round to: the old per-equipment single steps, or a gym's ladder for the exercise. */
+export type Inc = Partial<Increments> | Ladder;
+
+/** The ladder weights move on, for this equipment. */
+export function ladderOf(eq: Equipment, unit: WeightUnit, inc?: Inc): Ladder {
+  if (isLadder(inc)) return inc;
+  return uniformLadder(unit, stepFor(eq, unit, inc));
 }
 
 export const isRelative = (r?: LoadRule): r is Extract<LoadRule, { mode: 'same' | 'percent' | 'delta' }> =>
@@ -56,26 +67,23 @@ export const isRelative = (r?: LoadRule): r is Extract<LoadRule, { mode: 'same' 
  * Rounded to the nearest step in the display unit; a real increase or decrease always moves at
  * least one step, so "+5%" on a light dumbbell still goes up.
  */
-export function nextWeight(prevKg: number, rule: LoadRule, eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>): number | undefined {
+export function nextWeight(prevKg: number, rule: LoadRule, eq: Equipment, unit: WeightUnit, inc?: Inc): number | undefined {
   if (!isRelative(rule)) return undefined;
   if (rule.mode === 'same') return prevKg;
-  const prev = toUnit(prevKg, unit);
-  const raw = rule.mode === 'percent' ? prev * (1 + rule.value / 100) : prev + toUnit(rule.value, unit);
-  const step = stepFor(eq, unit, inc);
-  let out = Math.round(raw / step) * step;
-  const dir = Math.sign(raw - prev);
-  if (dir !== 0 && Math.abs(out - prev) < step / 2) out = Math.round(prev / step) * step + dir * step;
-  out = Math.max(0, out);
-  // Undo float noise (0.1 + 0.2) before converting back.
-  out = Math.round(out * 1000) / 1000;
-  return Math.abs(out - prev) < 1e-9 ? prevKg : fromUnit(out, unit);
+  const l = ladderOf(eq, unit, inc);
+  const raw = rule.mode === 'percent' ? prevKg * (1 + rule.value / 100) : prevKg + rule.value;
+  let out = roundKg(l, raw);
+  const dir = Math.sign(raw - prevKg);
+  // A real increase or decrease always moves at least one rung.
+  if (dir !== 0 && Math.abs(out - roundKg(l, prevKg)) < 1e-6) out = stepKg(l, prevKg, dir);
+  return Math.abs(out - prevKg) < 1e-6 ? prevKg : out;
 }
 
 /**
  * Suggested weight for each set from the rules: a set's rule uses the weight entered for the set
  * before it, or that set's own suggestion. Returns kg per set (undefined where there is none).
  */
-export function suggestedWeights(sets: WSet[], eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>, fallback?: (i: number) => number | undefined): (number | undefined)[] {
+export function suggestedWeights(sets: WSet[], eq: Equipment, unit: WeightUnit, inc?: Inc, fallback?: (i: number) => number | undefined): (number | undefined)[] {
   const out: (number | undefined)[] = [];
   sets.forEach((s, i) => {
     const rule = s.target?.load ?? s.load;
@@ -149,10 +157,8 @@ const plannedEffort = (s: WSet) => {
   return r?.mode === 'rpe' ? r.value : r?.mode === 'rir' ? rirToRpe(r.value) : 8;
 };
 
-function roundTo(kg: number, eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>) {
-  const step = stepFor(eq, unit, inc);
-  const v = Math.max(0, Math.round(toUnit(kg, unit) / step) * step);
-  return fromUnit(Math.round(v * 1000) / 1000, unit);
+function roundTo(kg: number, eq: Equipment, unit: WeightUnit, inc?: Inc) {
+  return Math.max(0, roundKg(ladderOf(eq, unit, inc), kg));
 }
 
 export interface EffortTip {
@@ -168,7 +174,7 @@ export interface EffortTip {
  * After you rate a set 1–10: a better weight for the next set, or nothing when the plan still fits.
  * `planned` is the next set's weight from its rule or target (kg).
  */
-export function effortTip(done: WSet, rating: number, next: WSet, planned: number | undefined, eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>): EffortTip | undefined {
+export function effortTip(done: WSet, rating: number, next: WSet, planned: number | undefined, eq: Equipment, unit: WeightUnit, inc?: Inc): EffortTip | undefined {
   if (!done.weight || !done.reps || next.weight != null) return undefined;
   const max = e1rm(done.weight, done.reps, rating);
   const reps = next.reps ?? next.target?.reps ?? done.reps;
@@ -183,10 +189,9 @@ export function effortTip(done: WSet, rating: number, next: WSet, planned: numbe
   const expected = plannedEffort(done);
   if (Math.abs(rating - expected) <= 1) return undefined;
   const raw = planned * (max / e1rm(done.weight, done.reps, expected));
-  const step = fromUnit(stepFor(eq, unit, inc), unit);
   let weight = roundTo(raw, eq, unit, inc);
   // A real difference always moves at least one step.
-  if (Math.abs(weight - planned) < step / 2) weight = roundTo(planned + Math.sign(raw - planned) * step, eq, unit, inc);
+  if (Math.abs(weight - roundTo(planned, eq, unit, inc)) < 1e-6) weight = stepKg(ladderOf(eq, unit, inc), planned, Math.sign(raw - planned));
   if (weight <= 0 || Math.abs(weight - planned) < 1e-6) return undefined;
   return { weight, planned };
 }

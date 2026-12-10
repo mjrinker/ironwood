@@ -1,5 +1,5 @@
 // Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
-import type { Exercise, Folder, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
+import type { Exercise, Folder, Gym, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
 
 import { normalRange } from './progression.ts';
 
@@ -72,6 +72,14 @@ export function routineOut(r: Routine, deletedAt?: number) {
     exercises: exercisesOut(r.exercises, 'routine'),
     variants: (r.variants ?? []).map((v) => ({ from_week: v.from, to_week: v.to, exercises: exercisesOut(v.exercises, 'routine') })),
   };
+}
+
+export function gymOut(g: Gym, deletedAt?: number) {
+  return { id: g.id, name: g.name, position: g.order ?? 0, config: g.config, deleted_at: iso(deletedAt) };
+}
+
+export function gymIn(r: Row): Gym {
+  return { id: r.id, name: r.name, order: r.position ?? 0, config: r.config };
 }
 
 export function folderOut(f: Folder, deletedAt?: number) {

@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { actionSheet, ask, Nav, NumInput, Sheet, Toggle, toast } from '../components/ui';
-import { DEFAULT_INCREMENTS, INCREMENT_LABELS, type IncrementKey } from '../lib/loads';
+import { actionSheet, ask, Nav, Sheet, Toggle, toast } from '../components/ui';
+import { useGym } from '../lib/gyms';
 import { RestPicker } from '../components/ExerciseEditor';
 import { db } from '../db';
 import { download, exportBackup, importBackup, importWorkoutsCSV, workoutsToCSV } from '../lib/csv';
@@ -22,7 +22,7 @@ export function Settings() {
   const jsonRef = useRef<HTMLInputElement>(null);
   const hevyRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
-  const [stepSheet, setStepSheet] = useState(false);
+  const gym = useGym();
   const [warmSheet, setWarmSheet] = useState(false);
   const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
@@ -87,7 +87,7 @@ export function Settings() {
       <div className="list">
         {row('Default Rest Timer', fmtRest(s.defaultRest), () => setRestSheet(true))}
         {row('Warm-up Rest', s.warmupRest ? fmtRest(s.warmupRest) : 'Off', () => setWarmSheet(true))}
-        {row('Weight Steps', Object.keys(s.increments[s.weightUnit] ?? {}).length ? 'Custom' : 'Default', () => setStepSheet(true))}
+        {row('Gym & Equipment', gym ? gym.name : 'Set up', () => nav('/settings/gyms'))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
         {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
@@ -238,34 +238,6 @@ export function Settings() {
             setWarmSheet(false);
           }}
         />
-      </Sheet>
-      <Sheet open={stepSheet} onClose={() => setStepSheet(false)} title="Weight Steps">
-        <div className="sheet-sub">
-          The smallest jump your equipment allows, in {s.weightUnit}. Weight rules like "+10%" round to these.
-        </div>
-        <div className="list">
-          {(Object.keys(INCREMENT_LABELS) as IncrementKey[]).map((k) => (
-            <div className="list-row" key={k}>
-              <div className="grow">
-                <div className="t" style={{ fontSize: 16 }}>
-                  {INCREMENT_LABELS[k].label}
-                </div>
-                <div className="s">{INCREMENT_LABELS[k].hint}</div>
-              </div>
-              <NumInput
-                className="step-input"
-                value={s.increments[s.weightUnit]?.[k]}
-                placeholder={String(DEFAULT_INCREMENTS[s.weightUnit][k])}
-                onChange={(v) => {
-                  const cur = { ...s.increments[s.weightUnit] };
-                  if (v == null || v <= 0) delete cur[k];
-                  else cur[k] = Math.min(v, 100);
-                  s.set({ increments: { ...s.increments, [s.weightUnit]: cur } });
-                }}
-              />
-            </div>
-          ))}
-        </div>
       </Sheet>
       <Sheet open={restSheet} onClose={() => setRestSheet(false)} title="Default Rest Timer">
         <div className="sheet-sub">Used for exercises you add from now on.</div>

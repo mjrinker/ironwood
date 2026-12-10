@@ -34,6 +34,8 @@ export interface Settings {
   bodyweightKg: number | null;
   /** Smallest weight steps per equipment, per unit (display units); defaults where unset. */
   increments: Partial<Record<WeightUnit, Partial<Increments>>>;
+  /** The gym you're training at on this device ('' = the first one). */
+  gymId: string;
   set: (patch: Partial<Omit<Settings, 'set'>>) => void;
 }
 
@@ -61,6 +63,7 @@ export const useSettings = create<Settings>()(
       healthAutoRun: true,
       bodyweightKg: null,
       increments: {},
+      gymId: '',
       set: (patch) => set(patch),
     }),
     { name: 'ironwood-settings' },

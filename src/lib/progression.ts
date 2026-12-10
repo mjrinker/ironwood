@@ -3,7 +3,8 @@
 // of the bottom, it comes down one step; otherwise it stays.
 
 import type { Exercise, Workout, WorkoutExercise, WSet } from '../types';
-import { fromUnit, isRelative, stepFor, toUnit, type Increments, type WeightUnit } from './loads.ts';
+import { isRelative, ladderOf, type Inc, type WeightUnit } from './loads.ts';
+import { stepKg } from './ladder.ts';
 
 export const isWorking = (s: Pick<WSet, 'type'>) => s.type === 'normal' || s.type === 'failure';
 
@@ -21,9 +22,8 @@ export const progressable = (ex?: Pick<Exercise, 'type'>) => !!ex && (ex.type ==
 const direction = (ex: Pick<Exercise, 'type'>) => (ex.type === 'assisted_bodyweight' ? -1 : 1);
 
 /** Move a weight one step, in the display unit (kg in, kg out). */
-export function stepWeight(kg: number, dir: number, ex: Pick<Exercise, 'equipment'>, unit: WeightUnit, inc?: Partial<Increments>): number {
-  const v = Math.max(0, Math.round((toUnit(kg, unit) + dir * stepFor(ex.equipment, unit, inc)) * 1000) / 1000);
-  return fromUnit(v, unit);
+export function stepWeight(kg: number, dir: number, ex: Pick<Exercise, 'equipment'>, unit: WeightUnit, inc?: Inc): number {
+  return Math.max(0, stepKg(ladderOf(ex.equipment, unit, inc), kg, dir));
 }
 
 /** The most recent time this exercise was done in this routine (workouts newest first or any order). */
@@ -48,7 +48,7 @@ export interface Progress {
 }
 
 /** Decide the working weight from last time's sets, judged against the routine's rep ranges. */
-export function progress(plan: WorkoutExercise, last: WorkoutExercise | undefined, ex: Pick<Exercise, 'type' | 'equipment'>, unit: WeightUnit, inc?: Partial<Increments>): Progress | undefined {
+export function progress(plan: WorkoutExercise, last: WorkoutExercise | undefined, ex: Pick<Exercise, 'type' | 'equipment'>, unit: WeightUnit, inc?: Inc): Progress | undefined {
   if (!last || !progressable(ex)) return undefined;
   const ranges = plan.sets.filter(isWorking).map(repRange);
   if (!ranges.length || ranges.every((r) => r.min == null)) return undefined;
@@ -93,13 +93,14 @@ export function applyProgression(
   routineId: string,
   exMap: Map<string, Pick<Exercise, 'type' | 'equipment'>>,
   unit: WeightUnit,
-  inc?: Partial<Increments>,
+  /** One for all exercises, or per exercise (a gym's ladder for each). */
+  inc?: Inc | ((exerciseId: string) => Inc | undefined),
 ): { exercises: WorkoutExercise[]; changes: ProgressionChange[] } {
   const changes: ProgressionChange[] = [];
   const exercises = list.map((we) => {
     const ex = exMap.get(we.exerciseId);
     if (!ex) return we;
-    const p = progress(we, lastTime(history, routineId, we.exerciseId), ex, unit, inc);
+    const p = progress(we, lastTime(history, routineId, we.exerciseId), ex, unit, typeof inc === 'function' ? inc(we.exerciseId) : inc);
     if (!p) return we;
     changes.push({ exerciseId: we.exerciseId, ...p });
     return withWorkingWeight(we, p.to);
@@ -108,7 +109,7 @@ export function applyProgression(
 }
 
 /** While logging: a set fell short of its range, so suggest one step lighter for the next working set. */
-export function dropTip(sets: WSet[], index: number, ex: Pick<Exercise, 'type' | 'equipment'>, unit: WeightUnit, inc?: Partial<Increments>): { nextIndex: number; weight: number; min: number } | undefined {
+export function dropTip(sets: WSet[], index: number, ex: Pick<Exercise, 'type' | 'equipment'>, unit: WeightUnit, inc?: Inc): { nextIndex: number; weight: number; min: number } | undefined {
   const done = sets[index];
   const { min } = repRange(done);
   if (!progressable(ex) || !isWorking(done) || min == null || done.reps == null || done.weight == null || done.reps >= min) return undefined;

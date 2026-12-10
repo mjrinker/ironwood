@@ -3,6 +3,8 @@
 // Run: npm run test:db
 // @ts-expect-error -- plain JS module shared by the database tests
 import { createDb } from './setup.mjs';
+import { gymIn, gymOut } from '../../src/lib/mapping.ts';
+import { newGymConfig } from '../../src/lib/gym.ts';
 import { measurementIn, measurementOut, routineIn, routineOut, workoutIn, workoutOut } from '../../src/lib/mapping.ts';
 import type { Measurement, Routine, Workout } from '../../src/types.ts';
 
@@ -151,4 +153,25 @@ same(mBack, measurement, 'measurement survives the round trip');
     await db.query('select sync_push($1)', [{ routines: [{ ...raw, id: id(), exercises: [{ ...raw.exercises[0], id: id(), sets: [{ ...raw.exercises[0].sets[0], id: id() }] }] }] }]);
   } catch { bad = true; }
   ok(bad, 'the database rejects a range whose top is below its bottom');
+}
+
+// ---- gyms
+{
+  const g = { id: id(), name: 'Main gym', order: 1, config: { ...newGymConfig('lbs'), steps: { dumbbell: { min: 5, max: 150, tiers: [{ upTo: 30, step: 2.5 }, { step: 5 }] } },
+    plates: [{ size: 45, pairs: 6 }, { size: 2.5 }], machines: [{ id: id(), name: 'Leg press #2', kind: 'plates' as const, base: 118, sides: 2 as const }], machineFor: { 'leg-press': 'x' } } };
+  await db.query('select sync_push($1)', [{ gyms: [gymOut(g)] }]);
+  const row = (await db.query<{ j: Record<string, unknown> }>('select to_jsonb(g) j from gyms g where id = $1', [g.id])).rows[0].j;
+  same(gymIn(row), g, 'a gym survives the round trip');
+  await db.query('select sync_push($1)', [{ gyms: [gymOut({ ...g, name: 'Home' }, Date.now())] }]);
+  const del = (await db.query<{ name: string; deleted_at: string | null }>('select name, deleted_at from gyms where id = $1', [g.id])).rows[0];
+  ok(del.name === 'Home' && del.deleted_at != null, 'gym renames and deletes sync');
+  const V = '22222222-2222-2222-2222-222222222222';
+  await db.exec(`reset role; insert into auth.users values ('${V}', 'b@x'); set role authenticated; select set_config('request.jwt.claim.sub', '${V}', false);`);
+  const seen = (await db.query<{ n: number }>('select count(*)::int n from gyms')).rows[0].n;
+  ok(seen === 0, "another user can't see your gyms");
+  let stolen = false;
+  try { await db.query('select sync_push($1)', [{ gyms: [gymOut({ ...g, name: 'Mine now' })] }]); } catch { stolen = true; }
+  await db.exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  const still = (await db.query<{ name: string }>('select name from gyms where id = $1', [g.id])).rows[0].name;
+  ok(stolen && still === 'Home', "another user can't overwrite your gym");
 }

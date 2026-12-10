@@ -6,6 +6,7 @@ import { fmtWeight } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { effortTip, isRelative, loadLabel, suggestedWeights, type EffortTip } from '../lib/loads';
 import { dropTip } from '../lib/progression';
+import { useInc } from '../lib/gyms';
 import { workingSetNumber } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
@@ -29,7 +30,8 @@ export function EffortPrompt() {
   const idx = we?.sets.findIndex((s) => s.id === effort?.setId) ?? -1;
   const ex = we ? exMap.get(we.exerciseId) : undefined;
   const unit = settings.weightUnit;
-  const inc = settings.increments[unit];
+  const incOf = useInc();
+  const inc = ex ? incOf({ id: we!.exerciseId, equipment: ex.equipment }) : undefined;
   // Progressive overload: a set under its rep range suggests a lighter next set first.
   const [drop, setDrop] = useState(() => (workout?.progression && we && ex && idx >= 0 ? dropTip(we.sets, idx, ex, unit, inc) : undefined));
   const nothingToAsk = !drop && !settings.askEffort;
