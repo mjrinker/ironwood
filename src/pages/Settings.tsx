@@ -146,6 +146,17 @@ export function Settings() {
       <p className="center faint" style={{ fontSize: 12, marginTop: 24 }}>
         Ironwood {__APP_VERSION__}
       </p>
+      <p className="center faint" style={{ fontSize: 12, margin: '6px 24px 0' }}>
+        Exercise drawings from{' '}
+        <a href="https://github.com/everkinetic/data" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>
+          Everkinetic
+        </a>
+        , licensed{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>
+          CC BY-SA 4.0
+        </a>
+        .
+      </p>
 
       <input
         ref={hevyRef}

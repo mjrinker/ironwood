@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LineChart } from '../components/Charts';
 import { ExerciseForm } from '../components/ExerciseForm';
 import { Icon } from '../components/Icon';
-import { actionSheet, confirmDanger, ExAvatar, Nav, Seg, toast } from '../components/ui';
+import { actionSheet, confirmDanger, ExAvatar, ExerciseMotion, Nav, Seg, toast } from '../components/ui';
+import { exerciseMedia } from '../data/exerciseMedia';
 import { EQUIPMENT_LABEL, MUSCLE_LABEL, TYPE_LABEL } from '../data/exercises';
 import { db } from '../db';
 import { fmtClock, fmtDate, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
@@ -131,8 +132,9 @@ export function ExerciseDetail() {
           ) : undefined
         }
       />
+      <ExerciseMotion ex={ex} />
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '16px 16px 6px' }}>
-        <ExAvatar ex={ex} size="lg" />
+        {!exerciseMedia(ex.id) && <ExAvatar ex={ex} size="lg" />}
         <div>
           <div style={{ fontSize: 19, fontWeight: 600 }}>{ex.name}</div>
           <div className="muted" style={{ fontSize: 14, marginTop: 2 }}>

@@ -45,6 +45,15 @@ export default defineConfig(({ mode }) => {
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // Exercise drawings (~4 MB) are cached as they are seen, not at install.
+          globIgnores: ['exercises/**'],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.startsWith('/exercises/'),
+              handler: 'CacheFirst',
+              options: { cacheName: 'exercise-drawings', expiration: { maxEntries: 600 } },
+            },
+          ],
         },
       }),
     ],

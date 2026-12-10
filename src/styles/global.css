@@ -1806,3 +1806,66 @@ pre.code.result {
   border-radius: 3px;
   padding: 0 1px;
 }
+
+/* ---- exercise drawings (white paper in both themes, like a printed card) */
+.avatar.pic {
+  background: #fff;
+  overflow: hidden;
+  border: 0.5px solid var(--line);
+}
+.avatar.pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.12);
+}
+.ex-motion {
+  margin: 12px 16px 0;
+}
+.ex-motion .frames {
+  position: relative;
+  height: 240px;
+  border-radius: 14px;
+  background: #fff;
+  border: 0.5px solid var(--line);
+  overflow: hidden;
+}
+.ex-motion .frames img {
+  position: absolute;
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  object-fit: contain;
+}
+.ex-motion .frames .second {
+  animation: ex-swap 2.4s steps(1, end) infinite;
+}
+@keyframes ex-swap {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ex-motion .frames .second {
+    animation: none;
+    opacity: 1;
+  }
+}
+/* Softer white in the dark theme. */
+:root[data-theme='dark'] .avatar.pic,
+:root[data-theme='dark'] .ex-motion .frames {
+  filter: brightness(0.88);
+  border-color: transparent;
+}
+.ex-motion figcaption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: right;
+}
+.ex-motion figcaption a {
+  color: inherit;
+}

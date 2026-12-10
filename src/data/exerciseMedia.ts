@@ -1,0 +1,203 @@
+// Pictures for built-in exercises: two frames each (start and end position), shown one after
+// the other. Keyed by our exercise id, so any exercise can switch to another source later
+// without touching the rest.
+//
+// Everkinetic drawings: https://github.com/everkinetic/data, by Greg Priday and contributors,
+// licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). The files in
+// public/exercises/everkinetic are their drawings, minified; see the README there.
+
+export interface ExerciseMedia {
+  frames: [string, string];
+  credit: keyof typeof CREDITS;
+}
+
+export const CREDITS = {
+  everkinetic: {
+    name: 'Everkinetic',
+    url: 'https://github.com/everkinetic/data',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  },
+} as const;
+
+/** Our exercise id → Everkinetic exercise number. Only where the drawing shows our exercise. */
+export const EVERKINETIC: Record<string, string> = {
+  // chest
+  'bench-press-barbell': '0042',
+  'bench-press-dumbbell': '0055',
+  'bench-press-smith-machine': '0078',
+  'bench-press-wide-grip-barbell': '0082',
+  'incline-bench-press-barbell': '0043',
+  'incline-bench-press-dumbbell': '0061',
+  'incline-bench-press-smith-machine': '0081',
+  'decline-bench-press-barbell': '0051',
+  'decline-bench-press-dumbbell': '0052',
+  'close-grip-bench-press': '0049',
+  'chest-press-machine': '0066',
+  'incline-chest-press-machine': '0084',
+  'chest-fly-dumbbell': '0056',
+  'incline-chest-fly-dumbbell': '0062',
+  'decline-chest-fly-dumbbell': '0053',
+  'chest-fly-machine': '0047',
+  'butterfly-pec-deck': '0047',
+  'cable-fly-crossovers': '0048',
+  'push-up': '0077',
+  'push-up-weighted': '0077',
+  'decline-push-up': '0075',
+  'chest-dip': '0054',
+  'chest-dip-weighted': '0054',
+  'pullover-dumbbell': '0079',
+  // back
+  'deadlift-barbell': '0099',
+  'deadlift-dumbbell': '0107',
+  'deadlift-smith-machine': '0100',
+  'pull-up': '0087',
+  'pull-up-weighted': '0087',
+  'neutral-grip-pull-up': '0090',
+  'sternum-pull-up-gironda': '0088',
+  'chin-up': '0089',
+  'chin-up-weighted': '0089',
+  'lat-pulldown-cable': '0097',
+  'lat-pulldown-wide-grip-cable': '0097',
+  'lat-pulldown-reverse-grip-cable': '0093',
+  'lat-pulldown-close-grip-cable': '0096',
+  'straight-arm-lat-pulldown-cable': '0092',
+  't-bar-row': '0029',
+  'seated-cable-row-v-grip-cable': '0025',
+  'inverted-row': '0086',
+  'back-extension-hyperextension': '0103',
+  'back-extension-weighted-hyperextension': '0103',
+  'good-morning-barbell': '0101',
+  superman: '0105',
+  'shrug-barbell': '0030',
+  'shrug-dumbbell': '0005',
+  'shrug-smith-machine': '0041',
+  'shrug-cable': '0009',
+  // shoulders
+  'overhead-press-barbell': '0011',
+  'standing-military-press-barbell': '0011',
+  'seated-overhead-press-barbell': '0004',
+  'overhead-press-dumbbell': '0012',
+  'seated-overhead-press-dumbbell': '0012',
+  'shoulder-press-dumbbell': '0012',
+  'shoulder-press-machine': '0003',
+  'shoulder-press-machine-plates': '0003',
+  'arnold-press-dumbbell': '0006',
+  'cuban-press': '0300',
+  'lateral-raise-dumbbell': '0018',
+  'front-raise-dumbbell': '0010',
+  'front-raise-cable': '0008',
+  'front-raise-barbell': '0007',
+  'rear-delt-reverse-fly-dumbbell': '0032',
+  'chest-supported-reverse-fly-dumbbell': '0023',
+  'rear-delt-reverse-fly-cable': '0017',
+  'reverse-fly-band': '0020',
+  'upright-row-barbell': '0014',
+  'upright-row-cable': '0015',
+  'upright-row-dumbbell': '0016',
+  'internal-rotation-cable': '0034',
+  // biceps
+  'bicep-curl-barbell': '0211',
+  'bicep-curl-dumbbell': '0224',
+  'bicep-curl-cable': '0212',
+  'bicep-curl-machine': '0253',
+  'ez-bar-biceps-curl': '0226',
+  'hammer-curl-dumbbell': '0227',
+  'hammer-curl-cable': '0216',
+  'rope-hammer-curl-cable': '0216',
+  'cross-body-hammer-curl': '0221',
+  'incline-curl-dumbbell': '0214',
+  'preacher-curl-barbell': '0239',
+  'preacher-curl-dumbbell': '0237',
+  'preacher-curl-machine': '0236',
+  'concentration-curl': '0220',
+  'spider-curl-barbell': '0245',
+  'spider-curl-dumbbell': '0225',
+  'reverse-curl-dumbbell': '0257',
+  'drag-curl-barbell': '0222',
+  'zottman-curl': '0251',
+  'zottman-curl-dumbbell': '0251',
+  'overhead-curl-cable': '0238',
+  'single-arm-curl-cable': '0247',
+  // triceps
+  'triceps-pushdown': '0205',
+  'triceps-rope-pushdown': '0206',
+  'reverse-grip-pushdown': '0189',
+  'triceps-extension-dumbbell': '0192',
+  'overhead-triceps-extension-dumbbell': '0192',
+  'single-arm-tricep-extension-dumbbell': '0200',
+  'overhead-triceps-extension-barbell': '0201',
+  'triceps-extension-machine': '0210',
+  'skullcrusher-barbell': '0183',
+  'skullcrusher-ez-bar': '0183',
+  'skullcrusher-dumbbell': '0181',
+  'triceps-kickback-dumbbell': '0204',
+  'triceps-dip': '0172',
+  'triceps-dip-weighted': '0172',
+  'bench-dip': '0162',
+  'diamond-push-up': '0188',
+  'jm-press-barbell': '0175',
+  'tate-press': '0203',
+  // legs
+  'squat-barbell': '0122',
+  'front-squat': '0138',
+  'squat-smith-machine': '0124',
+  'squat-dumbbell': '0130',
+  'squat-band': '0155',
+  'box-squat-barbell': '0133',
+  'overhead-squat': '0151',
+  'zercher-squat': '0161',
+  'sumo-squat-dumbbell': '0152',
+  'hack-squat-machine': '0123',
+  'hack-squat': '0123',
+  'hack-squat-barbell': '0125',
+  'leg-press-machine': '0127',
+  'leg-extension-machine': '0142',
+  'lunge-barbell': '0114',
+  'lunge-dumbbell': '0115',
+  'walking-lunge-dumbbell': '0121',
+  'reverse-lunge-dumbbell': '0129',
+  'reverse-lunge-barbell': '0128',
+  'step-up-dumbbell': '0137',
+  'step-up-barbell': '0134',
+  'sissy-squat-weighted': '0158',
+  'romanian-deadlift-barbell': '0118',
+  'lying-leg-curl-machine': '0117',
+  'seated-leg-curl-machine': '0119',
+  'standing-leg-curls': '0120',
+  'glute-bridge': '0109',
+  'hip-abduction-machine': '0156',
+  'hip-adduction-machine': '0157',
+  'hip-adduction-cable': '0135',
+  // calves
+  'standing-calf-raise-machine': '0282',
+  'standing-calf-raise-barbell': '0281',
+  'seated-calf-raise': '0279',
+  'calf-press-machine': '0273',
+  'calf-raise-leg-press': '0273',
+  'donkey-calf-raise': '0275',
+  // core
+  crunch: '0291',
+  'decline-crunch': '0292',
+  'reverse-crunch': '0287',
+  'bicycle-crunch': '0284',
+  'lying-leg-raise': '0021',
+  'ab-wheel': '0285',
+  'ab-wheel-kneeling': '0286',
+  'side-plank': '0113',
+  'side-bend-dumbbell': '0294',
+  'side-bend': '0294',
+  'flutter-kicks': '0116',
+};
+
+/** Drawings Everkinetic only publishes as pictures (converted to WebP); the rest are SVG. */
+const RASTER = new Set(['0003', '0006', '0007', '0010', '0011', '0012', '0047', '0084', '0088', '0089', '0097', '0200', '0300']);
+
+const BASE = '/exercises/everkinetic/';
+
+export function exerciseMedia(id: string | undefined): ExerciseMedia | null {
+  const ek = id ? EVERKINETIC[id] : undefined;
+  if (!ek) return null;
+  const ext = RASTER.has(ek) ? 'webp' : 'svg';
+  return { frames: [`${BASE}${ek}-a.${ext}`, `${BASE}${ek}-b.${ext}`], credit: 'everkinetic' };
+}

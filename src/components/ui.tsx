@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { Icon, type IconName } from './Icon';
+import { CREDITS, exerciseMedia } from '../data/exerciseMedia';
 import type { Exercise } from '../types';
 
 /* ---------------- Nav ---------------- */
@@ -241,5 +242,40 @@ export function initials(name: string) {
 }
 
 export function ExAvatar({ ex, size }: { ex?: Exercise; size?: 'sm' | 'lg' }) {
-  return <div className={'avatar' + (size ? ' ' + size : '')}>{ex ? initials(ex.name) : '?'}</div>;
+  const media = exerciseMedia(ex?.id);
+  const [failed, setFailed] = useState(false);
+  const cls = 'avatar' + (size ? ' ' + size : '');
+  if (media && !failed)
+    return (
+      <div className={cls + ' pic'}>
+        <img src={media.frames[1]} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      </div>
+    );
+  return <div className={cls}>{ex ? initials(ex.name) : '?'}</div>;
+}
+
+/** The exercise's two drawings, shown one after the other like a slow GIF. */
+export function ExerciseMotion({ ex }: { ex: Exercise }) {
+  const media = exerciseMedia(ex.id);
+  const [failed, setFailed] = useState(false);
+  if (!media || failed) return null;
+  const credit = CREDITS[media.credit];
+  return (
+    <figure className="ex-motion">
+      <div className="frames" role="img" aria-label={`${ex.name}, start and end position`}>
+        <img src={media.frames[0]} alt="" decoding="async" onError={() => setFailed(true)} />
+        <img src={media.frames[1]} alt="" decoding="async" className="second" />
+      </div>
+      <figcaption>
+        Drawing:{' '}
+        <a href={credit.url} target="_blank" rel="noreferrer">
+          {credit.name}
+        </a>
+        ,{' '}
+        <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
+          {credit.license}
+        </a>
+      </figcaption>
+    </figure>
+  );
 }
