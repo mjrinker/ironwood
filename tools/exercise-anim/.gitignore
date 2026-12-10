@@ -1,8 +1,9 @@
-.venv/
-mh/
+.venv
+mh
 frames/
 *.png
 *.webp
 *.gif
 *.blend
 __pycache__/
+anim.log

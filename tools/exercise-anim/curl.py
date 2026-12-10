@@ -11,7 +11,11 @@ from scene import setup, body_material, flat_material
 from pose import Poser, rot, aim, twist_to
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TARGETS = [('male-maxmuscle.target', 1.0), ('african-male-young.target', 1 / 3), ('asian-male-young.target', 1 / 3), ('caucasian-male-young.target', 1 / 3)]
+TARGETS = [('male-maxmuscle-minweight.target', float(os.environ.get('BUILD', 1.4))), ('african-male-young.target', 1 / 3), ('asian-male-young.target', 1 / 3), ('caucasian-male-young.target', 1 / 3)]
+# Extra muscle on the parts that show in most exercises.
+TARGETS += [(f'{t}-incr.target', float(os.environ.get('MUSCLE', 1.8))) for t in (
+    'r-upperarm-muscle', 'l-upperarm-muscle', 'r-lowerarm-muscle', 'l-lowerarm-muscle',
+    'r-upperarm-shoulder-muscle', 'l-upperarm-shoulder-muscle', 'torso-muscle-pectoral', 'torso-muscle-dorsi')]
 
 body, rig, remap, V = build(TARGETS)
 body_material(body)
@@ -24,7 +28,12 @@ def mirror(axis, s):
     return axis if s < 0 else (axis[0], -axis[1], -axis[2])
 
 
-def ops_for(elbow, shoulder=0.0, finger=88.0):
+THUMB = [float(x) for x in os.environ.get('THUMB', '90,30,60').split(',')]  # swing, base, tip
+JOINTS = [float(x) for x in os.environ.get('JOINTS', '60,60,40').split(',')]  # knuckle, middle, tip
+
+
+def ops_for(elbow, shoulder=0.0, finger=None):
+    finger = float(os.environ.get('FINGER', 88)) if finger is None else finger
     ops = {}
     for side, s in SIDES.items():
         o = lambda b: ops.setdefault(f'{b}.{side}', [])
@@ -37,11 +46,12 @@ def ops_for(elbow, shoulder=0.0, finger=88.0):
         o('lowerarm01').append(rot(mirror((-1, 0, 0), s), elbow))
         # Wrist: straight; fingers close around the bar.
         for f in (2, 3, 4, 5):
-            for j, k in ((1, 0.9), (2, 1.15), (3, 0.85)):
-                o(f'finger{f}-{j}').append(rot(mirror((-1, 0, 0), s), finger * k))
-        o('finger1-1').append(thumb_wrap(side, s, 45))
-        for j, k in ((2, 0.5), (3, 0.7)):
-            o(f'finger1-{j}').append(rot(mirror((-1, 0, 0), s), finger * k))
+            for j, deg in zip((1, 2, 3), JOINTS):
+                o(f'finger{f}-{j}').append(rot(mirror((-1, 0, 0), s), deg * finger / 88))
+        tw, t2, t3 = THUMB
+        o('finger1-1').append(thumb_wrap(side, s, tw))
+        o('finger1-2').append(rot(mirror((-1, 0, 0), s), t2))
+        o('finger1-3').append(rot(mirror((-1, 0, 0), s), t3))
         # Legs under the hips.
         o('upperleg01').append(aim(f'lowerleg02.{side}', (0.05 * s, 0.0, -1), 0.8))
         o('foot').append(aim(f'foot.{side}', (0.12 * s, -1, -0.35), 0.5))
@@ -57,12 +67,65 @@ def hand_frame(D, side, s):
     return wrist, kn, hand_dir, palm
 
 
+GRIP = {}  # per side: offset of the fist's hole in the hand frame (along hand_dir, palm, across)
+
+
+def measure_grip(finger):
+    """Find the hole inside the closed fist from the posed mesh, as an offset in the hand frame."""
+    import bmesh
+    D = P.compute(ops_for(0, finger=finger))
+    P.apply(D)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = body.evaluated_get(dg)
+    me = ev.to_mesh()
+    co = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    nr = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get('normal', nr); nr = nr.reshape(-1, 3)
+    ev.to_mesh_clear()
+    report = {}
+    for side, s in SIDES.items():
+        names = [f'finger{f}-{j}.{side}' for f in range(1, 6) for j in (1, 2, 3)] + [f'metacarpal{k}.{side}' for k in range(1, 5)]
+        idx = {body.vertex_groups[n].index for n in names}
+        hand = np.array([v.index for v in body.data.vertices if sum(g.weight for g in v.groups if g.group in idx) > 0.5])
+        wrist, kn, hd, palm = hand_frame(D, side, s)
+        across = hd.cross(palm)
+        R = np.array([hd[:], palm[:], across[:]])
+        loc = (co[hand] - np.array(kn[:])) @ R.T  # hand frame: (along, palm, across)
+        # Middle fingers only: the cross-section the bar passes through.
+        mid = np.abs(loc[:, 2]) < 0.012  # the slice through the middle and ring fingers
+        pts = loc[mid][:, :2]
+        nl = ((nr[hand] @ R.T)[mid])[:, :2]
+        best = None
+        for a in np.linspace(-0.06, 0.06, 61):
+            for b in np.linspace(-0.02, 0.07, 46):
+                d = pts - np.array([a, b])
+                dist = np.linalg.norm(d, axis=1)
+                ang = np.sort(np.arctan2(d[:, 1], d[:, 0]))
+                gap = np.max(np.diff(np.concatenate([ang, ang[:1] + 2 * np.pi])))
+                cover = 360 - np.degrees(gap)
+                clear = dist.min()
+                near = np.argsort(dist)[:6]
+                if np.mean(np.sum(-d[near] * nl[near], axis=1)) > 0:  # p - v along the normal: must be outside
+                    pass
+                else:
+                    continue
+                if cover < 270:
+                    continue
+                score = 10000 * min(clear, 0.0135) + 0.05 * cover
+                if best is None or score > best[0]:
+                    best = (score, a, b, cover, clear)
+        GRIP[side] = (best[1], best[2])
+        report[side] = (round(best[1], 4), round(best[2], 4), round(best[3]), round(best[4] * 1000, 1))
+    print('grip (along, palm, cover deg, clearance mm):', report, flush=True)
+
+
 def grip(D):
-    # Centre of the closed fist: just in front of the palm, below the knuckles.
+    """Where the bar goes: the hole in each fist."""
     pts = []
     for side, s in SIDES.items():
-        wrist, kn, hand_dir, palm = hand_frame(D, side, s)
-        pts.append(kn + palm * 0.028 + hand_dir * 0.012)
+        wrist, kn, hd, palm = hand_frame(D, side, s)
+        a, b = GRIP.get(side, (0.012, 0.028))
+        pts.append(kn + hd * a + palm * b)
     return pts
 
 
@@ -141,6 +204,7 @@ def ease(x):
 
 
 mark_muscles()
+measure_grip(float(os.environ.get('FINGER', 88)))
 bar = make_barbell()
 CAM = dict(target=(0, 0, 1.0))
 if os.environ.get('CLOSE'):
