@@ -117,6 +117,46 @@ type ExerciseSet {
   rpe: Float
   "Rest after this set, in place of the exercise's restSeconds. Null means the exercise's rest."
   restSeconds: Int
+  "Workouts: reps done in each myo-rep mini-set after this set (or the extra reps, as one entry)."
+  myoReps: [Int!]
+  "Routines: how this set's weight is chosen. Null means the fixed weightKg."
+  load: SetLoad
+  "Routines: myo-reps to do after this set."
+  myo: MyoTarget
+}
+
+"""
+SAME, PERCENT and DELTA_KG follow the weight of the set before (PERCENT +50 means 1.5×; DELTA_KG is a
+change in kg); the app rounds to the user's equipment steps. RPE and RIR are effort targets
+(RIR: reps left in reserve).
+"""
+type SetLoad {
+  mode: LoadMode!
+  "Percent change, kg change, RPE (1–10) or reps in reserve (0–10). Null for SAME."
+  value: Float
+}
+
+enum LoadMode {
+  SAME
+  PERCENT
+  DELTA_KG
+  RPE
+  RIR
+}
+
+type MyoTarget {
+  kind: MyoKind!
+  "Number of mini-sets, or the number of extra reps for EXTRA_REPS."
+  count: Int!
+  "Target reps in each mini-set."
+  reps: Int
+}
+
+enum MyoKind {
+  "Short mini-sets after the main set, ~15 s rest each."
+  MINI_SETS
+  "A few extra reps after a short pause."
+  EXTRA_REPS
 }
 
 enum SetType {
@@ -184,6 +224,26 @@ input ExerciseSetInput {
   rpe: Float
   "Rest after this set in seconds (0–3600), in place of the exercise's restSeconds."
   restSeconds: Int
+  "Workouts only: reps done in each myo-rep mini-set (at most 20)."
+  myoReps: [Int!]
+  "Routines only: how this set's weight is chosen."
+  load: SetLoadInput
+  "Routines only: myo-reps to do after this set."
+  myo: MyoTargetInput
+}
+
+input SetLoadInput {
+  mode: LoadMode!
+  "PERCENT −95 to 500, DELTA_KG −500 to 500, RPE 1–10, RIR 0–10. Leave out for SAME."
+  value: Float
+}
+
+input MyoTargetInput {
+  kind: MyoKind!
+  "1–20."
+  count: Int!
+  "MINI_SETS only: target reps in each, 1–100."
+  reps: Int
 }
 
 # ---------------------------------------------------------------- routines

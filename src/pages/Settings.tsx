@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { actionSheet, ask, Nav, Sheet, Toggle, toast } from '../components/ui';
+import { actionSheet, ask, Nav, NumInput, Sheet, Toggle, toast } from '../components/ui';
+import { DEFAULT_INCREMENTS, INCREMENT_LABELS, type IncrementKey } from '../lib/loads';
 import { RestPicker } from '../components/ExerciseEditor';
 import { db } from '../db';
 import { download, exportBackup, importBackup, importWorkoutsCSV, workoutsToCSV } from '../lib/csv';
@@ -21,6 +22,7 @@ export function Settings() {
   const jsonRef = useRef<HTMLInputElement>(null);
   const hevyRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
+  const [stepSheet, setStepSheet] = useState(false);
   const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
 
@@ -83,6 +85,7 @@ export function Settings() {
       <div className="group-label">Workouts</div>
       <div className="list">
         {row('Default Rest Timer', fmtRest(s.defaultRest), () => setRestSheet(true))}
+        {row('Weight Steps', Object.keys(s.increments[s.weightUnit] ?? {}).length ? 'Custom' : 'Default', () => setStepSheet(true))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
         {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}
@@ -223,6 +226,34 @@ export function Settings() {
 
       <AccentSheet open={sheet === 'accent'} onClose={() => setSheet(null)} />
       <BackgroundSheet open={sheet === 'bg'} onClose={() => setSheet(null)} />
+      <Sheet open={stepSheet} onClose={() => setStepSheet(false)} title="Weight Steps">
+        <div className="sheet-sub">
+          The smallest jump your equipment allows, in {s.weightUnit}. Weight rules like "+10%" round to these.
+        </div>
+        <div className="list">
+          {(Object.keys(INCREMENT_LABELS) as IncrementKey[]).map((k) => (
+            <div className="list-row" key={k}>
+              <div className="grow">
+                <div className="t" style={{ fontSize: 16 }}>
+                  {INCREMENT_LABELS[k].label}
+                </div>
+                <div className="s">{INCREMENT_LABELS[k].hint}</div>
+              </div>
+              <NumInput
+                className="step-input"
+                value={s.increments[s.weightUnit]?.[k]}
+                placeholder={String(DEFAULT_INCREMENTS[s.weightUnit][k])}
+                onChange={(v) => {
+                  const cur = { ...s.increments[s.weightUnit] };
+                  if (v == null || v <= 0) delete cur[k];
+                  else cur[k] = Math.min(v, 100);
+                  s.set({ increments: { ...s.increments, [s.weightUnit]: cur } });
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      </Sheet>
       <Sheet open={restSheet} onClose={() => setRestSheet(false)} title="Default Rest Timer">
         <div className="sheet-sub">Used for exercises you add from now on.</div>
         <RestPicker

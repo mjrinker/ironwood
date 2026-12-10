@@ -1,14 +1,15 @@
 import type { Settings } from '../store/settings';
 import type { ExerciseType, WSet } from '../types';
 import { fmtClock, toDisplayDistance, toDisplayWeight, trimNum } from './format';
+import { fmtReps } from './loads';
 
 type U = Pick<Settings, 'weightUnit' | 'distanceUnit'>;
 
-export function fmtSet(s: Pick<WSet, 'weight' | 'reps' | 'distance' | 'duration'>, type: ExerciseType, u: U) {
+export function fmtSet(s: Pick<WSet, 'weight' | 'reps' | 'distance' | 'duration' | 'myoReps'>, type: ExerciseType, u: U) {
   const w = s.weight != null ? `${trimNum(toDisplayWeight(s.weight, u.weightUnit))}${u.weightUnit}` : '';
   const d = s.distance != null ? `${trimNum(toDisplayDistance(s.distance, u.distanceUnit))}${u.distanceUnit}` : '';
   const t = s.duration != null ? fmtClock(s.duration) : '';
-  const r = s.reps ?? 0;
+  const r = fmtReps(s);
   switch (type) {
     case 'weight_reps':
       return `${w || '0' + u.weightUnit} × ${r}`;

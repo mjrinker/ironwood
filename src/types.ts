@@ -57,6 +57,25 @@ export interface Exercise {
 
 export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
 
+/**
+ * How a routine set's weight is chosen.
+ * same / percent / delta: from the weight of the set before it (delta in kg).
+ * rpe / rir: by effort (RPE 1-10, or reps left in the tank).
+ */
+export type LoadRule =
+  | { mode: 'same' }
+  | { mode: 'percent'; value: number }
+  | { mode: 'delta'; value: number }
+  | { mode: 'rpe'; value: number }
+  | { mode: 'rir'; value: number };
+
+/** Myo-reps: `count` mini-sets of about `reps` each, or `count` extra reps after a short pause. */
+export interface MyoRule {
+  kind: 'mini' | 'extra';
+  count: number;
+  reps?: number;
+}
+
 /** All weights in kg, distances in km, durations in seconds. Conversion happens at the edges. */
 export interface WSet {
   id: string;
@@ -68,7 +87,13 @@ export interface WSet {
   rpe?: number;
   done: boolean;
   /** Routine target, shown as placeholder while logging. */
-  target?: { weight?: number; reps?: number; distance?: number; duration?: number };
+  target?: { weight?: number; reps?: number; distance?: number; duration?: number; load?: LoadRule; myo?: MyoRule };
+  /** Routine sets: how this set's weight is chosen (in place of, or alongside, a fixed weight). */
+  load?: LoadRule;
+  /** Routine sets: myo-reps after the main reps. */
+  myo?: MyoRule;
+  /** Logged sets: reps of each myo mini-set, or the extra reps (one entry). */
+  myoReps?: number[];
   /** Rest after this set, in seconds, in place of the exercise's rest timer. */
   rest?: number;
 }

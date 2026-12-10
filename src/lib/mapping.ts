@@ -1,5 +1,5 @@
 // Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
-import type { Exercise, Folder, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
+import type { Exercise, Folder, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
 
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (s: string | null | undefined) => (s ? Date.parse(s) : undefined);
@@ -7,7 +7,7 @@ const num = (v: unknown) => (v == null ? undefined : Number(v));
 
 /* ---------------- to server ---------------- */
 
-function setOut(s: WSet) {
+function setOut(s: WSet, kind: 'workout' | 'routine') {
   return {
     id: s.id,
     type: s.type,
@@ -17,17 +17,26 @@ function setOut(s: WSet) {
     duration_seconds: s.duration != null ? Math.round(s.duration) : null,
     rpe: s.rpe ?? null,
     rest_seconds: s.rest ?? null,
+    ...(kind === 'workout'
+      ? { myo_reps: s.myoReps?.length ? s.myoReps : null }
+      : {
+          load_mode: s.load?.mode ?? null,
+          load_value: s.load && 'value' in s.load ? s.load.value : null,
+          myo_kind: s.myo?.kind ?? null,
+          myo_count: s.myo?.count ?? null,
+          myo_reps: s.myo?.reps ?? null,
+        }),
   };
 }
 
-function exercisesOut(list: WorkoutExercise[]) {
+function exercisesOut(list: WorkoutExercise[], kind: 'workout' | 'routine') {
   return list.map((we) => ({
     id: we.id,
     exercise_id: we.exerciseId,
     notes: we.notes ?? '',
     rest_seconds: we.restSec ?? 0,
     superset_id: we.supersetId ?? null,
-    sets: we.sets.map(setOut),
+    sets: we.sets.map((s) => setOut(s, kind)),
   }));
 }
 
@@ -42,7 +51,7 @@ export function workoutOut(w: Workout, deletedAt?: number) {
     program_week: w.programWeek ?? null,
     health_synced_at: iso(w.healthSyncedAt),
     deleted_at: iso(deletedAt),
-    exercises: exercisesOut(w.exercises),
+    exercises: exercisesOut(w.exercises, 'workout'),
   };
 }
 
@@ -54,8 +63,8 @@ export function routineOut(r: Routine, deletedAt?: number) {
     folder_id: r.folderId ?? null,
     position: r.order ?? 0,
     deleted_at: iso(deletedAt),
-    exercises: exercisesOut(r.exercises),
-    variants: (r.variants ?? []).map((v) => ({ from_week: v.from, to_week: v.to, exercises: exercisesOut(v.exercises) })),
+    exercises: exercisesOut(r.exercises, 'routine'),
+    variants: (r.variants ?? []).map((v) => ({ from_week: v.from, to_week: v.to, exercises: exercisesOut(v.exercises, 'routine') })),
   };
 }
 
@@ -113,6 +122,14 @@ export function measurementOut(m: Measurement, deletedAt?: number) {
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+function setRulesIn(s: Row): Partial<WSet> {
+  const out: Partial<WSet> = {};
+  if (s.load_mode) out.load = (s.load_mode === 'same' ? { mode: 'same' } : { mode: s.load_mode, value: Number(s.load_value) }) as LoadRule;
+  if (s.myo_kind) out.myo = { kind: s.myo_kind, count: Number(s.myo_count), ...(s.myo_reps != null && !Array.isArray(s.myo_reps) ? { reps: Number(s.myo_reps) } : {}) };
+  else if (Array.isArray(s.myo_reps) && s.myo_reps.length) out.myoReps = s.myo_reps.map(Number);
+  return out;
+}
+
 function setsIn(rows: Row[] | undefined, done: boolean): WSet[] {
   return (rows ?? [])
     .slice()
@@ -126,6 +143,7 @@ function setsIn(rows: Row[] | undefined, done: boolean): WSet[] {
       duration: num(s.duration_seconds),
       rpe: num(s.rpe),
       rest: num(s.rest_seconds),
+      ...setRulesIn(s),
       done,
     }));
 }

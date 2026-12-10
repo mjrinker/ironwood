@@ -86,3 +86,34 @@ same(mBack, measurement, 'measurement survives the round trip');
   const fewer = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', prog.id));
   ok(fewer.variants?.length === 1 && fewer.variants[0].from === 3, 'the app removes variants it no longer has');
 }
+
+// ---- set weight rules and myo-reps
+{
+  const r2: Routine = {
+    id: id(), name: 'Rules', notes: '', folderId: null, order: 0, createdAt: 0, updatedAt: 0,
+    exercises: [{ id: id(), exerciseId: 'bicep-curl-dumbbell', notes: '', restSec: 60, supersetId: null, sets: [
+      { id: id(), type: 'normal', weight: 13.608, reps: 10, done: false, myo: { kind: 'mini', count: 3, reps: 4 } },
+      { id: id(), type: 'normal', reps: 10, done: false, load: { mode: 'percent', value: 50 }, myo: { kind: 'extra', count: 2 } },
+      { id: id(), type: 'normal', reps: 10, done: false, load: { mode: 'delta', value: -2.268 } },
+      { id: id(), type: 'normal', reps: 10, done: false, load: { mode: 'same' } },
+      { id: id(), type: 'normal', reps: 10, done: false, load: { mode: 'rir', value: 2 }, myo: { kind: 'mini', count: 1 } },
+    ] }],
+    variants: [{ from: 2, to: 2, exercises: [{ id: id(), exerciseId: 'bicep-curl-dumbbell', notes: '', restSec: 60, supersetId: null, sets: [
+      { id: id(), type: 'normal', reps: 8, done: false, load: { mode: 'rpe', value: 8.5 } }] }] }],
+  };
+  const w2: Workout = { ...workout, id: id(), routineId: r2.id, exerciseIds: ['bicep-curl-dumbbell'],
+    exercises: [{ id: id(), exerciseId: 'bicep-curl-dumbbell', notes: '', restSec: 60, supersetId: null, sets: [
+      { id: id(), type: 'normal', weight: 13.608, reps: 10, myoReps: [4, 3, 2], done: true },
+      { id: id(), type: 'normal', weight: 20.412, reps: 8, done: true }] }] };
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  await db.query('select sync_push($1)', [{ routines: [routineOut(r2)], workouts: [workoutOut(w2)] }]);
+  const back = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', r2.id));
+  same({ ...back, createdAt: 0, updatedAt: 0 }, r2, 'routine weight rules and myo targets survive the round trip');
+  const wb = workoutIn(await nested('workouts', 'workout_exercises', 'workout_sets', 'workout_id', 'workout_exercise_id', w2.id));
+  same({ ...wb, healthSyncedAt: undefined }, w2, 'logged myo-reps survive the round trip');
+  let bad = false;
+  try {
+    await db.query('select sync_push($1)', [{ routines: [routineOut({ ...r2, id: id(), exercises: [{ ...r2.exercises[0], id: id(), sets: [{ id: id(), type: 'normal', done: false, load: { mode: 'rpe', value: 12 } }] }] })] }]);
+  } catch { bad = true; }
+  ok(bad, 'the database rejects RPE 12');
+}

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Increments } from '../lib/loads';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type DistanceUnit = 'km' | 'mi';
@@ -27,6 +28,8 @@ export interface Settings {
   healthMeasureShortcut: string;
   healthAutoRun: boolean;
   bodyweightKg: number | null;
+  /** Smallest weight steps per equipment, per unit (display units); defaults where unset. */
+  increments: Partial<Record<WeightUnit, Partial<Increments>>>;
   set: (patch: Partial<Omit<Settings, 'set'>>) => void;
 }
 
@@ -51,6 +54,7 @@ export const useSettings = create<Settings>()(
       healthMeasureShortcut: 'Ironwood Measurement',
       healthAutoRun: true,
       bodyweightKg: null,
+      increments: {},
       set: (patch) => set(patch),
     }),
     { name: 'ironwood-settings' },

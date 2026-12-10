@@ -25,6 +25,16 @@ const up = (v) => (v == null ? v : v.toUpperCase());
 
 const SET_OUT = /** @type {Record<string, string>} */ ({ normal: 'NORMAL', warmup: 'WARMUP', drop: 'DROPSET', failure: 'FAILURE' });
 const SET_IN = /** @type {Record<string, string>} */ ({ NORMAL: 'normal', WARMUP: 'warmup', DROPSET: 'drop', FAILURE: 'failure' });
+const LOAD_OUT = /** @type {Record<string, string>} */ ({ same: 'SAME', percent: 'PERCENT', delta: 'DELTA_KG', rpe: 'RPE', rir: 'RIR' });
+const LOAD_IN = /** @type {Record<string, [string, number, number] | [string]>} */ ({
+  SAME: ['same'],
+  PERCENT: ['percent', -95, 500],
+  DELTA_KG: ['delta', -500, 500],
+  RPE: ['rpe', 1, 10],
+  RIR: ['rir', 0, 10],
+});
+const MYO_OUT = /** @type {Record<string, string>} */ ({ mini: 'MINI_SETS', extra: 'EXTRA_REPS' });
+const MYO_IN = /** @type {Record<string, string>} */ ({ MINI_SETS: 'mini', EXTRA_REPS: 'extra' });
 
 /** GraphQL field -> measurements column. */
 export const MEASURES = /** @type {Record<string, string>} */ ({
@@ -72,6 +82,9 @@ function setOut(s, i) {
     durationSeconds: num(s.duration_seconds),
     rpe: num(s.rpe),
     restSeconds: num(s.rest_seconds) ?? null,
+    myoReps: Array.isArray(s.myo_reps) ? s.myo_reps.map(Number) : null,
+    load: s.load_mode ? { mode: LOAD_OUT[s.load_mode], value: num(s.load_value) } : null,
+    myo: s.myo_kind ? { kind: MYO_OUT[s.myo_kind], count: s.myo_count, reps: Array.isArray(s.myo_reps) ? null : num(s.myo_reps) } : null,
   };
 }
 
@@ -175,8 +188,41 @@ function text(v, what, max) {
   return s;
 }
 
-/** @param {Obj[] | null | undefined} list @param {string} what @param {() => string} id */
-function exercisesIn(list, what, id) {
+/** A routine set's weight rule and myo-reps target. @param {Obj} s @param {string} sat */
+function rulesIn(s, sat) {
+  if (s.myoReps != null) throw userError(`${sat}.myoReps is for workouts; routines take myo`);
+  /** @type {Obj} */
+  const out = { load_mode: null, load_value: null, myo_kind: null, myo_count: null, myo_reps: null };
+  if (s.load != null) {
+    const spec = LOAD_IN[s.load.mode];
+    if (!spec) throw userError(`${sat}.load.mode is not valid`);
+    out.load_mode = spec[0];
+    if (spec.length === 3) {
+      if (s.load.value == null) throw userError(`${sat}.load.value is required for ${s.load.mode}`);
+      out.load_value = range(s.load.value, `${sat}.load.value`, spec[1], spec[2]);
+    }
+  }
+  if (s.myo != null) {
+    out.myo_kind = MYO_IN[s.myo.kind];
+    if (!out.myo_kind) throw userError(`${sat}.myo.kind is not valid`);
+    out.myo_count = range(s.myo.count, `${sat}.myo.count`, 1, 20);
+    if (out.myo_count == null || !Number.isInteger(out.myo_count)) throw userError(`${sat}.myo.count must be a whole number from 1 to 20`);
+    out.myo_reps = out.myo_kind === 'mini' ? range(s.myo.reps, `${sat}.myo.reps`, 1, 100) : null;
+  }
+  return out;
+}
+
+/** Reps done in each myo mini-set while logging. @param {Obj} s @param {string} sat */
+function myoRepsIn(s, sat) {
+  if (s.load != null || s.myo != null) throw userError(`${sat}.load and myo are for routines; workouts take myoReps`);
+  if (s.myoReps == null) return { myo_reps: null };
+  if (!Array.isArray(s.myoReps) || s.myoReps.length > 20) throw userError(`${sat}.myoReps can have at most 20 entries`);
+  const reps = s.myoReps.map((/** @type {unknown} */ r, /** @type {number} */ k) => range(r, `${sat}.myoReps[${k}]`, 0, 1000));
+  return { myo_reps: reps.length ? reps : null };
+}
+
+/** @param {Obj[] | null | undefined} list @param {string} what @param {() => string} id @param {'workout' | 'routine'} kind */
+function exercisesIn(list, what, id, kind) {
   const entries = list ?? [];
   if (entries.length > 100) throw userError(`${what} can have at most 100 exercises`);
   return entries.map((e, i) => {
@@ -201,6 +247,7 @@ function exercisesIn(list, what, id) {
           duration_seconds: range(s.durationSeconds, `${sat}.durationSeconds`, 0, 86400 * 7),
           rpe: range(s.rpe, `${sat}.rpe`, 1, 10),
           rest_seconds: range(s.restSeconds, `${sat}.restSeconds`, 0, 3600),
+          ...(kind === 'routine' ? rulesIn(s, sat) : myoRepsIn(s, sat)),
         };
       }),
     };
@@ -221,7 +268,7 @@ export function workoutIn(input, wid, id) {
     ended_at: end,
     routine_id: input.routineId ?? null,
     program_week: range(input.programWeek, 'programWeek', 1, 104),
-    exercises: exercisesIn(input.exercises, 'input', id),
+    exercises: exercisesIn(input.exercises, 'input', id, 'workout'),
   };
 }
 
@@ -236,7 +283,7 @@ export function routineIn(input, rid, id) {
     notes: text(input.notes, 'notes', 5000),
     folder_id: input.folderId ?? null,
     position: range(input.index, 'index', 0, 100000) ?? 0,
-    exercises: exercisesIn(input.exercises, 'input', id),
+    exercises: exercisesIn(input.exercises, 'input', id, 'routine'),
   };
 }
 

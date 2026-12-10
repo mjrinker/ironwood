@@ -213,6 +213,39 @@ ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBody
   await gql(`mutation { deleteWorkout(id: "${pw.id}") }`);
 }
 
+// ---- set weight rules and myo-reps
+{
+  const SX = 'sets { weightKg reps load { mode value } myo { kind count reps } myoReps }';
+  r = await gql(`mutation($i: RoutineInput!) { createRoutine(input: $i) { id exercises { ${SX} } } }`, { i: { title: 'Rules', exercises: [{ exerciseId: 'bench-press-barbell', sets: [
+    { weightKg: 60, reps: 8, myo: { kind: 'MINI_SETS', count: 3, reps: 4 } },
+    { reps: 8, load: { mode: 'PERCENT', value: 50 } },
+    { reps: 8, load: { mode: 'DELTA_KG', value: -2.5 }, myo: { kind: 'EXTRA_REPS', count: 2 } },
+    { reps: 8, load: { mode: 'SAME' } },
+    { reps: 8, load: { mode: 'RIR', value: 2 } },
+  ] }] } });
+  const rid = r.body.data?.createRoutine?.id;
+  const rs = r.body.data?.createRoutine?.exercises[0].sets;
+  ok(rs?.[0].myo?.kind === 'MINI_SETS' && rs[0].myo.count === 3 && rs[0].myo.reps === 4 && rs[0].load === null, 'routine set myo mini-sets ' + JSON.stringify(r.body.errors ?? ''));
+  ok(rs?.[1].load?.mode === 'PERCENT' && rs[1].load.value === 50 && rs[2].load.mode === 'DELTA_KG' && rs[2].load.value === -2.5, 'percent and kg rules');
+  ok(rs?.[2].myo?.kind === 'EXTRA_REPS' && rs[2].myo.count === 2 && rs[2].myo.reps === null, 'extra reps');
+  ok(rs?.[3].load?.mode === 'SAME' && rs[3].load.value === null && rs[4].load.mode === 'RIR' && rs[4].load.value === 2 && rs[4].myoReps === null, 'same and RIR');
+  const bad = async (set, what) => {
+    const x = await gql(`mutation($i: RoutineInput!) { createRoutine(input: $i) { id } }`, { i: { title: 'Bad', exercises: [{ exerciseId: 'bench-press-barbell', sets: [set] }] } });
+    ok(code(x) === 'BAD_USER_INPUT', what + ' -> BAD_USER_INPUT');
+  };
+  await bad({ load: { mode: 'RPE', value: 11 } }, 'RPE 11');
+  await bad({ load: { mode: 'PERCENT' } }, 'percent without a value');
+  await bad({ myo: { kind: 'MINI_SETS', count: 0 } }, 'zero mini-sets');
+  await bad({ myoReps: [3] }, 'myoReps on a routine');
+  r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-05T17:00:00Z", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ weightKg: 60, reps: 8, myoReps: [4, 3, 2] }, { weightKg: 90, reps: 6 }] }] }) { id volumeKg exercises { ${SX} } } }`);
+  const ws = r.body.data?.createWorkout;
+  ok(ws?.exercises[0].sets[0].myoReps?.join() === '4,3,2' && ws.exercises[0].sets[1].myoReps === null && ws.exercises[0].sets[0].myo === null, 'workout sets keep myoReps ' + JSON.stringify(r.body.errors ?? ''));
+  r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-05T17:00:00Z", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ reps: 8, load: { mode: SAME } }] }] }) { id } }`);
+  ok(code(r) === 'BAD_USER_INPUT', 'load on a workout -> BAD_USER_INPUT');
+  await gql(`mutation { deleteWorkout(id: "${ws.id}") }`);
+  await gql(`mutation { deleteRoutine(id: "${rid}") }`);
+}
+
 // ---- archived folders
 {
   const F = crypto.randomUUID();

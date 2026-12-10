@@ -37,9 +37,15 @@ export function cloneExercises(list: WorkoutExercise[], as: 'target' | 'values')
     sets: we.sets.map((s): WSet => {
       const vals = { weight: s.weight, reps: s.reps, distance: s.distance, duration: s.duration };
       const rest = s.rest != null ? { rest: s.rest } : {};
-      return as === 'values'
-        ? { id: uid(), type: s.type, ...vals, ...rest, done: false }
-        : { id: uid(), type: s.type, ...rest, done: false, target: hasValue(s) ? vals : undefined };
+      if (as === 'values') {
+        // Back into a routine: keep the routine's rules; a weight that comes from the set before isn't stored.
+        const load = s.target?.load ?? s.load;
+        const myo = s.target?.myo ?? s.myo;
+        const relative = load && (load.mode === 'same' || load.mode === 'percent' || load.mode === 'delta');
+        return { id: uid(), type: s.type, ...vals, ...(relative ? { weight: undefined } : {}), ...rest, ...(load ? { load } : {}), ...(myo ? { myo } : {}), done: false };
+      }
+      const rules = { ...(s.load ? { load: s.load } : {}), ...(s.myo ? { myo: s.myo } : {}) };
+      return { id: uid(), type: s.type, ...rest, done: false, target: hasValue(s) || s.load || s.myo ? { ...vals, ...rules } : undefined };
     }),
   }));
 }

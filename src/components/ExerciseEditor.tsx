@@ -6,9 +6,11 @@ import { newSet, newWorkoutExercise, nextSupersetId } from '../lib/ops';
 import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
 import { bestOf, isCounted, matchPrevious, previousSets, recordKeysFor, setMetric, workingSetNumber } from '../lib/stats';
 import { unlockAudio } from '../lib/device';
+import { isRelative, loadLabel, loadSentence, myoSentence, suggestedWeights } from '../lib/loads';
 import { useSettings } from '../store/settings';
-import type { Exercise, SetType, Workout, WorkoutExercise, WSet } from '../types';
+import type { Exercise, LoadRule, MyoRule, SetType, Workout, WorkoutExercise, WSet } from '../types';
 import { ExercisePicker } from './ExercisePicker';
+import { LoadPicker, MyoInputs, MyoPicker } from './SetRules';
 import { Icon } from './Icon';
 import { actionSheet, ExAvatar, NumInput, Sheet, toast } from './ui';
 
@@ -277,6 +279,41 @@ function SetTable({
   const fields = fieldsFor(ex.type);
   const showCheck = mode !== 'routine';
   const [restIdx, setRestIdx] = useState<number | null>(null);
+  const [loadIdx, setLoadIdx] = useState<number | null>(null);
+  const [myoIdx, setMyoIdx] = useState<number | null>(null);
+
+  // A set's rules: on routine sets directly, on logged sets as the routine's target.
+  const ruleOf = (s: WSet): LoadRule | undefined => (mode === 'routine' ? s.load : (s.target?.load ?? s.load));
+  const myoOf = (s: WSet): MyoRule | undefined => (mode === 'routine' ? s.myo : (s.target?.myo ?? s.myo));
+  const patchSet = (i: number, patch: (s: WSet) => WSet) => {
+    const sets = we.sets.slice();
+    sets[i] = patch(sets[i]);
+    onChange(sets);
+  };
+  const setLoad = (i: number, load: LoadRule | undefined) => {
+    patchSet(i, (s) => {
+      if (mode === 'routine') {
+        const { load: _l, ...rest } = s;
+        // A weight from the set before replaces a fixed weight.
+        return load ? { ...rest, load, ...(isRelative(load) ? { weight: undefined } : {}) } : rest;
+      }
+      const { load: _l, ...t } = s.target ?? {};
+      return { ...s, target: load ? { ...t, load } : t };
+    });
+    setLoadIdx(null);
+  };
+  const setMyo = (i: number, myo: MyoRule | undefined, done = false) => {
+    patchSet(i, (s) => {
+      if (mode === 'routine') {
+        const { myo: _m, ...rest } = s;
+        return myo ? { ...rest, myo } : rest;
+      }
+      const { myo: _m, ...t } = s.target ?? {};
+      return { ...s, target: myo ? { ...t, myo } : t };
+    });
+    // Mini-sets: stay open so reps per mini-set can be picked next.
+    if (done || myo?.kind !== 'mini') setMyoIdx(null);
+  };
 
   const setRest = (i: number, rest: number | undefined) => {
     const sets = we.sets.slice();
@@ -303,11 +340,38 @@ function SetTable({
 
   const setField = (i: number, f: Field, v: number | undefined) => {
     const sets = we.sets.slice();
-    sets[i] = { ...sets[i], [f]: v };
+    let s: WSet = { ...sets[i], [f]: v };
+    // In a routine, typing a weight on a set that follows the set before makes it a fixed weight.
+    if (mode === 'routine' && f === 'weight' && v != null && isRelative(s.load)) {
+      const { load: _l, ...rest } = s;
+      s = rest;
+    }
+    sets[i] = s;
     onChange(sets);
   };
 
-  const placeholderFor = (s: WSet, p: WSet | undefined, f: Field): number | undefined => s.target?.[f] ?? p?.[f];
+  const suggested = useMemo(
+    () =>
+      fields.includes('weight')
+        ? suggestedWeights(
+            mode === 'routine' ? we.sets.map((s) => ({ ...s, target: undefined })) : we.sets,
+            ex.equipment,
+            settings.weightUnit,
+            settings.increments[settings.weightUnit],
+            (i) => (mode === 'routine' ? undefined : matchPrevious(prev, we.sets, i)?.weight),
+          )
+        : [],
+    [fields, mode, we.sets, ex.equipment, settings.weightUnit, settings.increments, prev],
+  );
+
+  const placeholderFor = (s: WSet, p: WSet | undefined, f: Field): number | undefined => {
+    if (f === 'weight') {
+      const i = we.sets.indexOf(s);
+      if (isRelative(ruleOf(s))) return suggested[i];
+      return s.target?.weight ?? p?.weight;
+    }
+    return s.target?.[f] ?? p?.[f];
+  };
 
   const toggleDone = (i: number) => {
     unlockAudio();
@@ -344,6 +408,26 @@ function SetTable({
         { label: 'Normal Set', tag: '1', onClick: () => set('normal') },
         { label: 'Failure Set', tag: <span style={{ color: 'var(--red)' }}>F</span>, onClick: () => set('failure') },
         { label: 'Drop Set', tag: <span style={{ color: 'var(--violet)' }}>D</span>, onClick: () => set('drop') },
+        ...(fields.includes('weight')
+          ? [
+              {
+                label: 'Weight Rule',
+                icon: 'swap' as const,
+                tag: <span className="muted">{ruleOf(we.sets[i]) ? loadLabel(ruleOf(we.sets[i])!, settings.weightUnit) : 'Fixed'}</span>,
+                onClick: () => setLoadIdx(i),
+              },
+            ]
+          : []),
+        ...(fields.includes('reps')
+          ? [
+              {
+                label: 'Myo-Reps',
+                icon: 'bolt' as const,
+                tag: <span className="muted">{myoOf(we.sets[i]) ? (myoOf(we.sets[i])!.kind === 'extra' ? `+${myoOf(we.sets[i])!.count} reps` : `${myoOf(we.sets[i])!.count} mini`) : 'None'}</span>,
+                onClick: () => setMyoIdx(i),
+              },
+            ]
+          : []),
         {
           label: 'Rest After This Set',
           icon: 'timer',
@@ -392,7 +476,14 @@ function SetTable({
                 {p ? fmtSet(p, ex.type, settings) : '—'}
               </button>
               {fields.map((f) => (
-                <FieldInput key={f} field={f} value={s[f]} placeholder={placeholderFor(s, p, f)} onChange={(v) => setField(i, f, v)} />
+                <FieldInput
+                  key={f}
+                  field={f}
+                  value={s[f]}
+                  placeholder={placeholderFor(s, p, f)}
+                  hint={f === 'weight' && ruleOf(s) ? loadLabel(ruleOf(s)!, settings.weightUnit) : undefined}
+                  onChange={(v) => setField(i, f, v)}
+                />
               ))}
               {showCheck && (
                 <button className={'chk' + (s.done ? ' on' : '')} onClick={() => toggleDone(i)} aria-label="Complete set">
@@ -406,6 +497,21 @@ function SetTable({
               )}
             </div>
           </SwipeRow>
+          {ruleOf(s) && fields.includes('weight') && (
+            <button className="set-rule" onClick={() => setLoadIdx(i)} aria-label={`Weight rule for set ${i + 1}`}>
+              <Icon name={isRelative(ruleOf(s)) ? 'swap' : 'bolt'} size={14} />
+              {loadSentence(ruleOf(s)!, settings.weightUnit)}
+            </button>
+          )}
+          {myoOf(s) && mode === 'routine' && (
+            <button className="set-rule" onClick={() => setMyoIdx(i)} aria-label={`Myo-reps for set ${i + 1}`}>
+              <Icon name="bolt" size={14} />
+              {myoSentence(myoOf(s)!)}
+            </button>
+          )}
+          {mode !== 'routine' && (myoOf(s) || s.myoReps?.length) ? (
+            <MyoInputs set={s} rule={myoOf(s)} onChange={(myoReps) => patchSet(i, (x) => ({ ...x, myoReps }))} />
+          ) : null}
           {s.rest != null && (
             <button className="set-rest" onClick={() => setRestIdx(i)} aria-label={`Rest after set ${i + 1}`}>
               <Icon name="timer" size={14} />
@@ -415,6 +521,14 @@ function SetTable({
           </Fragment>
         );
       })}
+      <Sheet open={loadIdx != null} onClose={() => setLoadIdx(null)} title="Weight Rule">
+        {loadIdx != null && (
+          <LoadPicker value={ruleOf(we.sets[loadIdx])} unit={settings.weightUnit} first={loadIdx === 0} onPick={(r) => setLoad(loadIdx, r)} />
+        )}
+      </Sheet>
+      <Sheet open={myoIdx != null} onClose={() => setMyoIdx(null)} title="Myo-Reps">
+        {myoIdx != null && <MyoPicker value={myoOf(we.sets[myoIdx])} onPick={(m, done) => setMyo(myoIdx, m, done)} />}
+      </Sheet>
       <Sheet open={restIdx != null} onClose={() => setRestIdx(null)} title="Rest After This Set">
         <div className="sheet-sub">Replaces this exercise's rest timer after this set only.</div>
         <RestPicker
@@ -430,7 +544,7 @@ function SetTable({
 
 const clockIO = { format: fmtClock, parse: parseClock };
 
-function FieldInput({ field, value, placeholder, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; onChange: (v: number | undefined) => void }) {
+function FieldInput({ field, value, placeholder, hint, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; hint?: string; onChange: (v: number | undefined) => void }) {
   const { weightUnit, distanceUnit } = useSettings();
   if (field === 'duration')
     return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} />;
@@ -440,7 +554,7 @@ function FieldInput({ field, value, placeholder, onChange }: { field: Field; val
   return (
     <NumInput
       value={value != null ? Number(trimNum(toD(value))) : undefined}
-      placeholder={placeholder != null ? trimNum(toD(placeholder)) : '0'}
+      placeholder={placeholder != null ? trimNum(toD(placeholder)) : (hint ?? '0')}
       onChange={(v) => onChange(v == null ? undefined : fromD(v))}
     />
   );

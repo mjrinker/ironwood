@@ -1,11 +1,12 @@
 import type { Exercise, ExerciseType, Workout, WorkoutExercise, WSet } from '../types';
+import { totalReps } from './loads';
 
 export function isCounted(s: WSet) {
   return s.done && s.type !== 'warmup';
 }
 
 export function setVolume(s: WSet, type: ExerciseType) {
-  if (type === 'weight_reps' || type === 'weighted_bodyweight') return (s.weight ?? 0) * (s.reps ?? 0);
+  if (type === 'weight_reps' || type === 'weighted_bodyweight') return (s.weight ?? 0) * totalReps(s);
   return 0;
 }
 
@@ -26,7 +27,7 @@ export function workoutSetCount(w: Pick<Workout, 'exercises'>) {
 
 export function workoutReps(w: Pick<Workout, 'exercises'>) {
   let n = 0;
-  for (const we of w.exercises) for (const s of we.sets) if (s.done) n += s.reps ?? 0;
+  for (const we of w.exercises) for (const s of we.sets) if (s.done) n += totalReps(s);
   return n;
 }
 
