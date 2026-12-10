@@ -1,4 +1,4 @@
-import { Nav, NumInput, Toggle } from '../components/ui';
+import { Nav, NumInput, Toggle, toast } from '../components/ui';
 import { fromDisplayWeight, toDisplayWeight, trimNum } from '../lib/format';
 import { isIOS, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
@@ -73,6 +73,21 @@ export function HealthSetup() {
           <button className="btn secondary" onClick={() => runShortcut(s.healthWorkoutShortcut, { ...SAMPLE, test: true })}>
             Run workout shortcut with test data
           </button>
+          <button
+            className="btn secondary"
+            style={{ marginTop: 10 }}
+            onClick={() =>
+              navigator.clipboard.writeText(JSON.stringify({ ...SAMPLE, test: true })).then(
+                () => toast('Test data copied'),
+                () => toast("Couldn't copy"),
+              )
+            }
+          >
+            Copy test data
+          </button>
+          <div className="tip" style={{ marginTop: 12 }}>
+            <b>“There was a problem running the shortcut”?</b> One of its steps failed, and iOS only shows which one when you run it inside Shortcuts. Tap <b>Copy test data</b>, open the shortcut, set <b>Get Dictionary from Input</b> to <b>Clipboard</b> instead of Shortcut Input, and tap ▶. The step that fails turns red with the reason. Set it back to <b>Shortcut Input</b> when it works.
+          </div>
         </div>
       )}
 
