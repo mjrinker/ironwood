@@ -16,6 +16,7 @@ function setOut(s: WSet) {
     distance_km: s.distance ?? null,
     duration_seconds: s.duration != null ? Math.round(s.duration) : null,
     rpe: s.rpe ?? null,
+    rest_seconds: s.rest ?? null,
   };
 }
 
@@ -38,6 +39,7 @@ export function workoutOut(w: Workout, deletedAt?: number) {
     started_at: iso(w.start),
     ended_at: iso(w.end),
     routine_id: w.routineId ?? null,
+    program_week: w.programWeek ?? null,
     health_synced_at: iso(w.healthSyncedAt),
     deleted_at: iso(deletedAt),
     exercises: exercisesOut(w.exercises),
@@ -53,11 +55,20 @@ export function routineOut(r: Routine, deletedAt?: number) {
     position: r.order ?? 0,
     deleted_at: iso(deletedAt),
     exercises: exercisesOut(r.exercises),
+    variants: (r.variants ?? []).map((v) => ({ from_week: v.from, to_week: v.to, exercises: exercisesOut(v.exercises) })),
   };
 }
 
 export function folderOut(f: Folder, deletedAt?: number) {
-  return { id: f.id, name: f.name, position: f.order ?? 0, collapsed: !!f.collapsed, deleted_at: iso(deletedAt) };
+  return {
+    id: f.id,
+    name: f.name,
+    position: f.order ?? 0,
+    collapsed: !!f.collapsed,
+    weeks: f.weeks ?? null,
+    current_week: f.weeks ? (f.currentWeek ?? 1) : null,
+    deleted_at: iso(deletedAt),
+  };
 }
 
 export function exerciseOut(e: Exercise, deletedAt?: number) {
@@ -113,6 +124,7 @@ function setsIn(rows: Row[] | undefined, done: boolean): WSet[] {
       distance: num(s.distance_km),
       duration: num(s.duration_seconds),
       rpe: num(s.rpe),
+      rest: num(s.rest_seconds),
       done,
     }));
 }
@@ -140,10 +152,28 @@ export function workoutIn(r: Row): Workout {
     start: ms(r.started_at)!,
     end: ms(r.ended_at)!,
     routineId: r.routine_id ?? null,
+    ...(r.program_week != null ? { programWeek: r.program_week } : {}),
     healthSyncedAt: ms(r.health_synced_at),
     exercises,
     exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
   };
+}
+
+/** A routine's rows split into its usual list and its week variants. */
+function routineExercisesIn(rows: Row[]): Pick<Routine, 'exercises' | 'variants'> {
+  const groups = new Map<string, Row[]>();
+  for (const e of rows) {
+    const k = e.week_from == null ? '' : `${e.week_from}-${e.week_to}`;
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  const variants = [...groups.entries()]
+    .filter(([k]) => k)
+    .map(([k, list]) => {
+      const [from, to] = k.split('-').map(Number);
+      return { from, to, exercises: exercisesIn(list, 'routine_sets', false) };
+    })
+    .sort((a, b) => a.from - b.from);
+  return { exercises: exercisesIn(groups.get('') ?? [], 'routine_sets', false), ...(variants.length ? { variants } : {}) };
 }
 
 export function routineIn(r: Row): Routine {
@@ -153,14 +183,14 @@ export function routineIn(r: Row): Routine {
     notes: r.notes ?? '',
     folderId: r.folder_id ?? null,
     order: r.position ?? 0,
-    exercises: exercisesIn(r.routine_exercises, 'routine_sets', false),
+    ...routineExercisesIn(r.routine_exercises ?? []),
     createdAt: ms(r.created_at)!,
     updatedAt: ms(r.updated_at)!,
   };
 }
 
 export function folderIn(r: Row): Folder {
-  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed };
+  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed, weeks: r.weeks ?? null, currentWeek: r.current_week ?? null };
 }
 
 export function exerciseIn(r: Row): Exercise {

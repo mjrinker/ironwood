@@ -1869,3 +1869,52 @@ pre.code.result {
 .ex-motion figcaption a {
   color: inherit;
 }
+
+/* ---- rest after a single set */
+.set-rest {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: -2px 0 4px 52px;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+/* ---- programs */
+.week-pill {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.routine-card .week-note {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: var(--accent-text);
+}
+.week-chips .chip {
+  position: relative;
+  flex: none;
+}
+.week-dot {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.chip.on .week-dot {
+  background: var(--on-accent);
+}
+.week-hint {
+  padding: 0 16px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}

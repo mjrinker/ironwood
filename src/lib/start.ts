@@ -7,7 +7,7 @@ import { cloneExercises } from './ops';
 /** Start a workout, dealing with one that's already running. Returns false if the user backed out. */
 export async function startWorkout(
   nav: NavigateFunction,
-  init?: { name?: string; exercises?: WorkoutExercise[]; routineId?: string | null },
+  init?: { name?: string; exercises?: WorkoutExercise[]; routineId?: string | null; programWeek?: number | null },
 ) {
   const { workout, start, discard } = useActive.getState();
   if (workout) {

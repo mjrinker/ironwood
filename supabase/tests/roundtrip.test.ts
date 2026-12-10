@@ -53,3 +53,36 @@ const rBack = routineIn(await nested('routines', 'routine_exercises', 'routine_s
 same({ ...rBack, createdAt: 0, updatedAt: 0 }, routine, 'routine survives the round trip');
 const mBack = measurementIn((await db.query<{ j: Record<string, unknown> }>('select to_jsonb(m) j from measurements m where id = $1', [measurement.id])).rows[0].j);
 same(mBack, measurement, 'measurement survives the round trip');
+
+// ---- programs and per-set rest
+{
+  const { folderIn, folderOut } = await import('../../src/lib/mapping.ts');
+  const folder = { id: id(), name: 'Modern Physique', order: 0, collapsed: false, weeks: 8, currentWeek: 3 };
+  const ex = (exerciseId: string, rest?: number) => ({ id: id(), exerciseId, notes: '', restSec: 60, supersetId: null,
+    sets: [{ id: id(), type: 'warmup' as const, reps: 12, done: false, ...(rest != null ? { rest } : {}) }, { id: id(), type: 'normal' as const, weight: 30, reps: 10, done: false }] });
+  const prog: Routine = {
+    id: id(), name: 'Arms', notes: '', folderId: folder.id, order: 0, createdAt: 0, updatedAt: 0,
+    exercises: [ex('bicep-curl-barbell', 120), ex('triceps-pushdown')],
+    variants: [{ from: 3, to: 3, exercises: [ex('hammer-curl-dumbbell')] }, { from: 5, to: 8, exercises: [ex('bicep-curl-dumbbell', 0), ex('triceps-pushdown')] }],
+  };
+  const pw: Workout = { ...workout, id: id(), routineId: prog.id, programWeek: 3,
+    exercises: [{ ...workout.exercises[0], id: id(), sets: [{ id: id(), type: 'normal', weight: 100, reps: 5, rest: 240, done: true }] }], exerciseIds: ['bench-press-barbell'] };
+  await db.query('select sync_push($1)', [{ folders: [folderOut(folder)], routines: [routineOut(prog)], workouts: [workoutOut(pw)] }]);
+  const fBack = folderIn((await db.query<{ j: Record<string, unknown> }>('select to_jsonb(f) j from folders f where id = $1', [folder.id])).rows[0].j);
+  same(fBack, folder, 'program folder (weeks, current week) survives the round trip');
+  const pBack = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', prog.id));
+  same({ ...pBack, createdAt: 0, updatedAt: 0 }, prog, 'routine week variants and set rests survive the round trip');
+  const pwBack = workoutIn(await nested('workouts', 'workout_exercises', 'workout_sets', 'workout_id', 'workout_exercise_id', pw.id));
+  same({ ...pwBack, healthSyncedAt: undefined }, pw, 'workout program week and set rest survive the round trip');
+
+  // The public API saves a routine without variants: they stay.
+  await db.exec('reset role');
+  await db.query(`select private.save_routine_as($1, $2)`, [U, { id: prog.id, name: 'Arms (API)', folder_id: folder.id, exercises: routineOut(prog).exercises }]);
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  const apiBack = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', prog.id));
+  ok(apiBack.name === 'Arms (API)' && apiBack.variants?.length === 2 && apiBack.exercises.length === 2, 'a save without variants keeps them');
+  // And the app's save with fewer variants drops the rest.
+  await db.query('select sync_push($1)', [{ routines: [routineOut({ ...prog, variants: [prog.variants![0]] })] }]);
+  const fewer = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', prog.id));
+  ok(fewer.variants?.length === 1 && fewer.variants[0].from === 3, 'the app removes variants it no longer has');
+}

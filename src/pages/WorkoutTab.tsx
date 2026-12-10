@@ -4,6 +4,8 @@ import { Icon } from '../components/Icon';
 import { actionSheet, ask, confirmDanger, toast } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap } from '../lib/hooks';
+import { freshIds } from '../lib/ops';
+import { changedWeeks, clampVariants, currentWeek, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS } from '../lib/program';
 import { startWorkout } from '../lib/start';
 import { useActive } from '../store/active';
 import type { Folder, Routine } from '../types';
@@ -21,9 +23,82 @@ export function WorkoutTab() {
     await db.folders.add({ id: uid(), name: name.trim(), order: folders.length });
   };
 
+  const askWeeks = (current?: number | null) => {
+    const v = prompt(`How many weeks? (1–${MAX_WEEKS})`, current ? String(current) : '8');
+    if (v == null) return null;
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n) || n < 1 || n > MAX_WEEKS) {
+      toast(`Enter a number of weeks from 1 to ${MAX_WEEKS}`);
+      return null;
+    }
+    return n;
+  };
+
+  const setWeeks = async (f: Folder, weeks: number) => {
+    const inside = routines.filter((r) => r.folderId === f.id);
+    await db.transaction('rw', db.folders, db.routines, async () => {
+      await db.folders.update(f.id, { weeks, currentWeek: Math.min(f.currentWeek ?? 1, weeks) });
+      for (const r of inside) if (r.variants?.length) await db.routines.update(r.id, { ...clampVariants(r, weeks), updatedAt: Date.now() });
+    });
+  };
+
+  const pickWeek = (f: Folder & { weeks: number }) =>
+    actionSheet(
+      Array.from({ length: f.weeks }, (_, i) => ({
+        label: `Week ${i + 1}`,
+        tag: i + 1 === currentWeek(f) ? <Icon name="check" size={18} /> : undefined,
+        onClick: () => db.folders.update(f.id, { currentWeek: i + 1 }),
+      })),
+      'Current Week',
+      'Starting a routine uses this week.',
+    );
+
+  const programItems = (f: Folder) =>
+    isProgram(f)
+      ? [
+          { label: 'Current Week', icon: 'calendar' as const, onClick: () => pickWeek(f) },
+          {
+            label: `Program Length (${f.weeks} weeks)`,
+            icon: 'clock' as const,
+            onClick: async () => {
+              const n = askWeeks(f.weeks);
+              if (n) await setWeeks(f, n);
+            },
+          },
+          {
+            label: 'Make Normal Folder',
+            icon: 'folder' as const,
+            onClick: async () => {
+              const inside = routines.filter((r) => r.folderId === f.id && r.variants?.length);
+              if (
+                inside.length &&
+                !(await confirmDanger('Make a normal folder?', `Routines keep week 1's exercises. Changes for later weeks in ${inside.length} routine${inside.length > 1 ? 's' : ''} are removed.`, 'Make Normal Folder'))
+              )
+                return;
+              await db.transaction('rw', db.folders, db.routines, async () => {
+                await db.folders.update(f.id, { weeks: null, currentWeek: null });
+                for (const r of inside) await db.routines.update(r.id, { variants: [], updatedAt: Date.now() });
+              });
+            },
+          },
+        ]
+      : [
+          {
+            label: 'Make Program',
+            icon: 'calendar' as const,
+            onClick: async () => {
+              const n = askWeeks();
+              if (!n) return;
+              await db.folders.update(f.id, { weeks: n, currentWeek: 1 });
+              toast(`${f.name} is now a ${n}-week program`);
+            },
+          },
+        ];
+
   const folderMenu = (f: Folder) =>
     actionSheet(
       [
+        ...programItems(f),
         {
           label: 'Rename Folder',
           icon: 'edit',
@@ -63,7 +138,16 @@ export function WorkoutTab() {
           label: 'Duplicate Routine',
           icon: 'copy',
           onClick: async () => {
-            await db.routines.add({ ...r, id: uid(), name: r.name + ' (copy)', order: routines.length, createdAt: Date.now(), updatedAt: Date.now() });
+            await db.routines.add({
+              ...r,
+              id: uid(),
+              name: r.name + ' (copy)',
+              order: routines.length,
+              exercises: freshIds(r.exercises),
+              variants: r.variants?.map((v) => ({ ...v, exercises: freshIds(v.exercises) })),
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            });
             toast('Routine duplicated');
           },
         },
@@ -91,20 +175,28 @@ export function WorkoutTab() {
       r.name,
     );
 
-  const card = (r: Routine) => (
-    <div className="routine-card" key={r.id}>
-      <div className="top">
-        <h3 onClick={() => nav(`/routine/${r.id}`)}>{r.name}</h3>
-        <button className="nav-btn" style={{ margin: '-8px -8px 0 0' }} onClick={() => routineMenu(r)} aria-label="Routine options">
-          <Icon name="more" />
+  const card = (r: Routine, program?: Folder & { weeks: number }) => {
+    const week = program ? currentWeek(program) : null;
+    const list = exercisesForWeek(r, week);
+    const changed = program ? changedWeeks(r).filter((w) => w <= program.weeks) : [];
+    return (
+      <div className="routine-card" key={r.id}>
+        <div className="top">
+          <h3 onClick={() => nav(`/routine/${r.id}`)}>{r.name}</h3>
+          <button className="nav-btn" style={{ margin: '-8px -8px 0 0' }} onClick={() => routineMenu(r)} aria-label="Routine options">
+            <Icon name="more" />
+          </button>
+        </div>
+        <div className="exs">{list.map((we) => exMap.get(we.exerciseId)?.name ?? 'Exercise').join(', ') || 'No exercises yet'}</div>
+        {changed.length > 0 && <div className="week-note">
+            Changes in week{changed.length > 1 ? 's' : ''} {fmtWeeks(changed)}
+          </div>}
+        <button className="btn primary sm" onClick={() => startWorkout(nav, { name: r.name, exercises: list, routineId: r.id, programWeek: week })}>
+          {week ? `Start Week ${week}` : 'Start Routine'}
         </button>
       </div>
-      <div className="exs">{r.exercises.map((we) => exMap.get(we.exerciseId)?.name ?? 'Exercise').join(', ') || 'No exercises yet'}</div>
-      <button className="btn primary sm" onClick={() => startWorkout(nav, { name: r.name, exercises: r.exercises, routineId: r.id })}>
-        Start Routine
-      </button>
-    </div>
-  );
+    );
+  };
 
   const loose = routines.filter((r) => !r.folderId || !folders.some((f) => f.id === r.folderId));
 
@@ -147,7 +239,7 @@ export function WorkoutTab() {
           <span className="grow">My Routines ({loose.length})</span>
         </div>
       )}
-      {loose.map(card)}
+      {loose.map((r) => card(r))}
 
       {folders.map((f) => {
         const inside = routines.filter((r) => r.folderId === f.id);
@@ -160,11 +252,16 @@ export function WorkoutTab() {
                   {f.name} ({inside.length})
                 </span>
               </button>
-              <button className="nav-btn" onClick={() => folderMenu(f)}>
+              {isProgram(f) && (
+                <button className="week-pill" onClick={() => pickWeek(f)} aria-label="Current week">
+                  Week {currentWeek(f)} of {f.weeks}
+                </button>
+              )}
+              <button className="nav-btn" onClick={() => folderMenu(f)} aria-label="Folder options">
                 <Icon name="more" />
               </button>
             </div>
-            {!f.collapsed && inside.map(card)}
+            {!f.collapsed && inside.map((r) => card(r, isProgram(f) ? f : undefined))}
             {!f.collapsed && inside.length === 0 && (
               <div className="muted" style={{ padding: '0 16px 10px', fontSize: 14 }}>
                 Empty. Move a routine here from its ••• menu.

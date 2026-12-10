@@ -9,6 +9,8 @@ export interface ActiveWorkout {
   notes: string;
   start: number;
   routineId: string | null;
+  /** Set when started from a program: the week it's for. */
+  programWeek?: number | null;
   exercises: WorkoutExercise[];
 }
 
@@ -20,7 +22,7 @@ export interface RestTimer {
 interface ActiveState {
   workout: ActiveWorkout | null;
   rest: RestTimer | null;
-  start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId'>>) => void;
+  start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId' | 'programWeek'>>) => void;
   patch: (p: Partial<ActiveWorkout>) => void;
   setExercises: (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
   discard: () => void;
@@ -52,6 +54,7 @@ export const useActive = create<ActiveState>()(
             notes: '',
             start: Date.now(),
             routineId: init?.routineId ?? null,
+            programWeek: init?.programWeek ?? null,
             exercises: init?.exercises ?? [],
           },
         }),

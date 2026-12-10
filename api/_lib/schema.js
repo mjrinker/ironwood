@@ -86,6 +86,8 @@ type Workout {
   "The routine this workout was started from, if it still exists."
   routine: Routine
   routineId: ID
+  "The program week this workout was for, when started from a program."
+  programWeek: Int
   exercises: [WorkoutExercise!]!
   "Total weight × reps over completed sets, in kilograms. Warm-up sets are excluded."
   volumeKg: Float!
@@ -113,6 +115,8 @@ type ExerciseSet {
   durationSeconds: Int
   "Rate of perceived exertion, 1–10."
   rpe: Float
+  "Rest after this set, in place of the exercise's restSeconds. Null means the exercise's rest."
+  restSeconds: Int
 }
 
 enum SetType {
@@ -157,6 +161,8 @@ input WorkoutInput {
   "Defaults to startTime."
   endTime: DateTime
   routineId: ID
+  "The program week this workout is for (1–104)."
+  programWeek: Int
   exercises: [ExerciseEntryInput!]
 }
 
@@ -176,6 +182,8 @@ input ExerciseSetInput {
   distanceMeters: Float
   durationSeconds: Int
   rpe: Float
+  "Rest after this set in seconds (0–3600), in place of the exercise's restSeconds."
+  restSeconds: Int
 }
 
 # ---------------------------------------------------------------- routines
@@ -188,10 +196,21 @@ type Routine {
   folderId: ID
   "Position in the app's list."
   index: Int!
-  "Sets here are targets."
-  exercises: [WorkoutExercise!]!
+  """
+  Sets here are targets. Without \`week\`, the routine's usual list (week 1 of a program);
+  with it, the list for that program week.
+  """
+  exercises(week: Int): [WorkoutExercise!]!
+  "In a program: the weeks that use a different list from the usual one."
+  weekChanges: [RoutineWeekChange!]!
   createdAt: DateTime!
   updatedAt: DateTime!
+}
+
+type RoutineWeekChange {
+  fromWeek: Int!
+  toWeek: Int!
+  exercises: [WorkoutExercise!]!
 }
 
 type RoutinePage {
@@ -201,6 +220,10 @@ type RoutinePage {
   items: [Routine!]!
 }
 
+"""
+\`exercises\` replaces the routine's usual list. Changes for particular program weeks are
+kept; edit those in the app.
+"""
 input RoutineInput {
   title: String!
   notes: String
@@ -209,10 +232,18 @@ input RoutineInput {
   exercises: [ExerciseEntryInput!]
 }
 
+"""
+A folder of routines. A program is a folder with a number of weeks: its routines can change
+from week to week, and the app keeps track of the current week.
+"""
 type RoutineFolder {
   id: ID!
   title: String!
   index: Int!
+  "Set for programs: how many weeks it runs."
+  weeks: Int
+  "Set for programs: the week the app is on."
+  currentWeek: Int
   createdAt: DateTime!
   updatedAt: DateTime!
 }

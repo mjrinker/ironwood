@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fieldsFor, weightHeader, type Field } from '../lib/fields';
 import { fmtClock, fmtRest, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
@@ -34,7 +34,7 @@ export function ExerciseEditor({
   history: Workout[];
   exMap: Map<string, Exercise>;
   before?: number;
-  onSetCompleted?: (we: WorkoutExercise, list: WorkoutExercise[]) => void;
+  onSetCompleted?: (we: WorkoutExercise, list: WorkoutExercise[], set: WSet) => void;
 }) {
   const settings = useSettings();
   const nav = useNavigate();
@@ -120,10 +120,10 @@ export function ExerciseEditor({
                 history={history}
                 before={before}
                 onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
-                onCompleted={(sets) => {
+                onCompleted={(sets, i) => {
                   let nextList: WorkoutExercise[] = [];
                   update((list) => (nextList = list.map((x) => (x.id === we.id ? { ...x, sets } : x))));
-                  onSetCompleted?.({ ...we, sets }, nextList);
+                  onSetCompleted?.({ ...we, sets }, nextList, sets[i]);
                 }}
               />
             )}
@@ -208,11 +208,27 @@ function move<T>(list: T[], from: number, to: number) {
   return next;
 }
 
-export function RestPicker({ value, onPick }: { value: number; onPick: (sec: number) => void }) {
+export function RestPicker({
+  value,
+  onPick,
+  onDefault,
+  defaultLabel,
+}: {
+  value: number | null;
+  onPick: (sec: number) => void;
+  /** Offer "use the exercise's rest" as the first choice. */
+  onDefault?: () => void;
+  defaultLabel?: string;
+}) {
   return (
     <div className="picker-list" ref={(el) => {
         el?.querySelector('.on')?.scrollIntoView({ block: 'center' });
       }}>
+      {onDefault && (
+        <button className={value == null ? 'on' : ''} onClick={onDefault}>
+          {defaultLabel ?? 'Default'}
+        </button>
+      )}
       {REST_OPTIONS.map((s) => (
         <button key={s} className={s === value ? 'on' : ''} onClick={() => onPick(s)}>
           {fmtRest(s)}
@@ -255,11 +271,20 @@ function SetTable({
   history: Workout[];
   before: number;
   onChange: (sets: WSet[]) => void;
-  onCompleted: (sets: WSet[]) => void;
+  onCompleted: (sets: WSet[], index: number) => void;
 }) {
   const settings = useSettings();
   const fields = fieldsFor(ex.type);
   const showCheck = mode !== 'routine';
+  const [restIdx, setRestIdx] = useState<number | null>(null);
+
+  const setRest = (i: number, rest: number | undefined) => {
+    const sets = we.sets.slice();
+    const { rest: _old, ...s } = sets[i];
+    sets[i] = rest == null ? s : { ...s, rest };
+    onChange(sets);
+    setRestIdx(null);
+  };
 
   const prev = useMemo(() => previousSets(ex.id, history, before), [ex.id, history, before]);
 
@@ -303,7 +328,7 @@ function SetTable({
       return;
     }
     sets[i] = { ...filled, done: true };
-    if (mode === 'log') onCompleted(sets);
+    if (mode === 'log') onCompleted(sets, i);
     else onChange(sets);
   };
 
@@ -319,6 +344,12 @@ function SetTable({
         { label: 'Normal Set', tag: '1', onClick: () => set('normal') },
         { label: 'Failure Set', tag: <span style={{ color: 'var(--red)' }}>F</span>, onClick: () => set('failure') },
         { label: 'Drop Set', tag: <span style={{ color: 'var(--violet)' }}>D</span>, onClick: () => set('drop') },
+        {
+          label: 'Rest After This Set',
+          icon: 'timer',
+          tag: <span className="muted">{we.sets[i].rest != null ? fmtRest(we.sets[i].rest!) : 'Default'}</span>,
+          onClick: () => setRestIdx(i),
+        },
         { label: 'Remove Set', icon: 'x', danger: true, onClick: () => onChange(we.sets.filter((_, j) => j !== i)) },
       ],
       'Select Set Type',
@@ -343,7 +374,8 @@ function SetTable({
         const p = matchPrevious(prev, we.sets, i);
         const isPR = bests && s.done && s.type !== 'warmup' && bests.some(([k, v]) => setMetric(s, k) > v);
         return (
-          <SwipeRow key={s.id} onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
+          <Fragment key={s.id}>
+          <SwipeRow onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
             <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
               <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
                 {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
@@ -374,8 +406,24 @@ function SetTable({
               )}
             </div>
           </SwipeRow>
+          {s.rest != null && (
+            <button className="set-rest" onClick={() => setRestIdx(i)} aria-label={`Rest after set ${i + 1}`}>
+              <Icon name="timer" size={14} />
+              {s.rest ? `${fmtRest(s.rest)} rest` : 'No rest'}
+            </button>
+          )}
+          </Fragment>
         );
       })}
+      <Sheet open={restIdx != null} onClose={() => setRestIdx(null)} title="Rest After This Set">
+        <div className="sheet-sub">Replaces this exercise's rest timer after this set only.</div>
+        <RestPicker
+          value={restIdx != null ? (we.sets[restIdx]?.rest ?? null) : null}
+          onDefault={() => restIdx != null && setRest(restIdx, undefined)}
+          defaultLabel={`Exercise rest (${fmtRest(we.restSec)})`}
+          onPick={(sec) => restIdx != null && setRest(restIdx, sec)}
+        />
+      </Sheet>
     </div>
   );
 }

@@ -90,7 +90,10 @@ export function WorkoutDetail() {
           <UserAvatar />
           <div>
             <div className="n">{settings.name || 'You'}</div>
-            <div className="d">{fmtDateTime(w.start)}</div>
+            <div className="d">
+              {fmtDateTime(w.start)}
+              {w.programWeek ? ` · Week ${w.programWeek}` : ''}
+            </div>
           </div>
         </div>
         <h3 style={{ fontSize: 20 }}>{w.name}</h3>

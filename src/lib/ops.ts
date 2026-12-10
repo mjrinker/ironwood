@@ -36,9 +36,10 @@ export function cloneExercises(list: WorkoutExercise[], as: 'target' | 'values')
     id: uid(),
     sets: we.sets.map((s): WSet => {
       const vals = { weight: s.weight, reps: s.reps, distance: s.distance, duration: s.duration };
+      const rest = s.rest != null ? { rest: s.rest } : {};
       return as === 'values'
-        ? { id: uid(), type: s.type, ...vals, done: false }
-        : { id: uid(), type: s.type, done: false, target: hasValue(s) ? vals : undefined };
+        ? { id: uid(), type: s.type, ...vals, ...rest, done: false }
+        : { id: uid(), type: s.type, ...rest, done: false, target: hasValue(s) ? vals : undefined };
     }),
   }));
 }
@@ -56,4 +57,9 @@ export function completedOnly(list: WorkoutExercise[]): WorkoutExercise[] {
 
 export function nextSupersetId(list: WorkoutExercise[]) {
   return list.reduce((m, we) => Math.max(m, we.supersetId ?? -1), -1) + 1;
+}
+
+/** The same exercises and sets under new ids (copies must not share rows with the original). */
+export function freshIds(list: WorkoutExercise[]): WorkoutExercise[] {
+  return list.map((we) => ({ ...we, id: uid(), sets: we.sets.map((s) => ({ ...s, id: uid() })) }));
 }

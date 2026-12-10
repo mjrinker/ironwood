@@ -133,13 +133,15 @@ export function ActiveWorkout() {
         history={history}
         exMap={exMap}
         before={workout.start}
-        onSetCompleted={(we, list) => {
-          if (!we.restSec) return;
+        onSetCompleted={(we, list, set) => {
+          // A set's own rest replaces the exercise's.
+          const rest = set.rest ?? we.restSec;
+          if (!rest) return;
           if (we.supersetId != null) {
             const group = list.filter((x) => x.supersetId === we.supersetId);
             if (group[group.length - 1]?.id !== we.id) return; // rest after the last exercise of the round
           }
-          startRest(we.restSec);
+          startRest(rest);
         }}
       />
 

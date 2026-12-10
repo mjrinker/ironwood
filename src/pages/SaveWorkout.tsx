@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Nav, NumInput, Toggle } from '../components/ui';
+import { Nav, NumInput, toast, Toggle } from '../components/ui';
 import { db, isUuid, uid } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { syncWorkoutToHealth } from '../lib/health';
 import { useExerciseMap } from '../lib/hooks';
 import { cloneExercises, completedOnly } from '../lib/ops';
+import { compress, currentWeek, isProgram, signature, weekComplete, weekLists } from '../lib/program';
 import { workoutSetCount, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
@@ -45,6 +46,7 @@ export function SaveWorkout() {
       start,
       end: start + dur,
       routineId: workout.routineId && isUuid(workout.routineId) ? workout.routineId : null,
+      ...(workout.programWeek ? { programWeek: workout.programWeek } : {}),
       exercises: exercises.map((we) => ({
         ...we,
         id: isUuid(we.id) ? we.id : uid(),
@@ -53,8 +55,29 @@ export function SaveWorkout() {
       exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
     };
     await db.workouts.put(w);
+    const folder = routine?.folderId ? await db.folders.get(routine.folderId) : undefined;
+    const program = isProgram(folder) && w.programWeek ? folder : null;
     if (routine && updateRoutine) {
-      await db.routines.update(routine.id, { exercises: cloneExercises(w.exercises, 'values'), updatedAt: Date.now() });
+      const values = cloneExercises(w.exercises, 'values');
+      if (program) {
+        // In a program: this week, and later weeks that were the same as it, get the new values.
+        const lists = weekLists(routine, program.weeks);
+        const was = signature(lists[w.programWeek! - 1] ?? []);
+        const next = lists.map((l, i) => (i + 1 >= w.programWeek! && signature(l) === was ? values : l));
+        await db.routines.update(routine.id, { ...compress(next), updatedAt: Date.now() });
+      } else {
+        await db.routines.update(routine.id, { exercises: values, updatedAt: Date.now() });
+      }
+    }
+    if (program && w.programWeek === currentWeek(program)) {
+      const inProgram = await db.routines.where('folderId').equals(program.id).primaryKeys();
+      const recent = await db.workouts.where('routineId').anyOf(inProgram).toArray();
+      if (weekComplete(inProgram, recent, w.programWeek)) {
+        if (w.programWeek < program.weeks) {
+          await db.folders.update(program.id, { currentWeek: w.programWeek + 1 });
+          toast(`Week ${w.programWeek} done. On to week ${w.programWeek + 1}!`);
+        } else toast(`${program.name} complete!`);
+      }
     }
     saved.current = true;
     discard();
@@ -113,7 +136,11 @@ export function SaveWorkout() {
           <div className="list-row">
             <div className="grow">
               <div className="t">Update "{routine.name}"</div>
-              <div className="s">Save today's exercises and sets back to the routine</div>
+              <div className="s">
+                {workout.programWeek
+                  ? `Save today's exercises and sets to week ${workout.programWeek}, and later weeks that match it`
+                  : "Save today's exercises and sets back to the routine"}
+              </div>
             </div>
             <Toggle on={updateRoutine} onChange={setUpdateRoutine} />
           </div>

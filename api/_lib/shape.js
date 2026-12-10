@@ -71,6 +71,7 @@ function setOut(s, i) {
     distanceMeters: s.distance_km == null ? null : Math.round(Number(s.distance_km) * 10000) / 10,
     durationSeconds: num(s.duration_seconds),
     rpe: num(s.rpe),
+    restSeconds: num(s.rest_seconds) ?? null,
   };
 }
 
@@ -98,6 +99,7 @@ export function workoutOut(w, load) {
     endTime: iso(w.ended_at),
     durationSeconds: Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 1000)),
     routineId: w.routine_id ?? null,
+    programWeek: w.program_week ?? null,
     routine: () => (w.routine_id ? load.routine(w.routine_id) : null),
     exercises,
     volumeKg: Math.round(working.reduce((sum, s) => sum + (s.weightKg ?? 0) * (s.reps ?? 0), 0) * 100) / 100,
@@ -116,7 +118,11 @@ export function routineOut(r, load) {
     folderId: r.folder_id ?? null,
     folder: () => (r.folder_id ? load.folder(r.folder_id) : null),
     index: r.position ?? 0,
-    exercises: exercisesOut(r.exercises),
+    exercises: (/** @type {{ week?: number | null }} */ { week }) => {
+      const v = week == null ? null : (r.variants ?? []).find((/** @type {Obj} */ x) => week >= x.from_week && week <= x.to_week);
+      return exercisesOut(v ? v.exercises : r.exercises);
+    },
+    weekChanges: (r.variants ?? []).map((/** @type {Obj} */ v) => ({ fromWeek: v.from_week, toWeek: v.to_week, exercises: exercisesOut(v.exercises) })),
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
   };
@@ -124,7 +130,15 @@ export function routineOut(r, load) {
 
 /** @param {Obj} f */
 export function folderOut(f) {
-  return { id: f.id, title: f.name, index: f.position ?? 0, createdAt: iso(f.created_at), updatedAt: iso(f.updated_at) };
+  return {
+    id: f.id,
+    title: f.name,
+    index: f.position ?? 0,
+    weeks: f.weeks ?? null,
+    currentWeek: f.weeks ? (f.current_week ?? 1) : null,
+    createdAt: iso(f.created_at),
+    updatedAt: iso(f.updated_at),
+  };
 }
 
 /** @param {Obj} m */
@@ -185,6 +199,7 @@ function exercisesIn(list, what, id) {
           distance_km: meters == null ? null : meters / 1000,
           duration_seconds: range(s.durationSeconds, `${sat}.durationSeconds`, 0, 86400 * 7),
           rpe: range(s.rpe, `${sat}.rpe`, 1, 10),
+          rest_seconds: range(s.restSeconds, `${sat}.restSeconds`, 0, 3600),
         };
       }),
     };
@@ -204,6 +219,7 @@ export function workoutIn(input, wid, id) {
     started_at: start,
     ended_at: end,
     routine_id: input.routineId ?? null,
+    program_week: range(input.programWeek, 'programWeek', 1, 104),
     exercises: exercisesIn(input.exercises, 'input', id),
   };
 }

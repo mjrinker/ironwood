@@ -184,6 +184,35 @@ r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05" }) {
 r = await gql(`mutation { updateBodyMeasurement(id: "${m.id}", input: { date: "2026-12-05", weightKg: 82.1 }) { weightKg bodyFatPercent } }`);
 ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBodyMeasurement.bodyFatPercent === null, 'updateBodyMeasurement replaces it');
 
+// ---- programs and per-set rest
+{
+  const P = crypto.randomUUID(), R = crypto.randomUUID();
+  const ex = (exercise_id, reps) => ({ id: crypto.randomUUID(), exercise_id, rest_seconds: 60, sets: [{ id: crypto.randomUUID(), type: 'normal', reps, rest_seconds: reps === 12 ? 150 : null }] });
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${A}', false);`);
+  await db.query('select sync_push($1)', [{
+    folders: [{ id: P, name: 'Modern Physique', position: 5, weeks: 8, current_week: 3 }],
+    routines: [{ id: R, name: 'Arms', folder_id: P, exercises: [ex('bicep-curl-barbell', 12)],
+      variants: [{ from_week: 5, to_week: 8, exercises: [ex('bicep-curl-dumbbell', 10)] }] }],
+  }]);
+  await db.exec('reset role');
+  const RX = 'exercise { id } sets { reps restSeconds }';
+  r = await gql(`{ routine(id: "${R}") { folder { weeks currentWeek } exercises { ${RX} } w6: exercises(week: 6) { ${RX} } w2: exercises(week: 2) { ${RX} } weekChanges { fromWeek toWeek exercises { exercise { id } } } } }`);
+  const pr = r.body.data?.routine;
+  ok(pr?.folder.weeks === 8 && pr.folder.currentWeek === 3, 'a program folder has weeks and a current week ' + (r.body.errors ? JSON.stringify(r.body.errors) : ''));
+  ok(pr.exercises[0].exercise.id === 'bicep-curl-barbell' && pr.w2[0].exercise.id === 'bicep-curl-barbell' && pr.w6[0].exercise.id === 'bicep-curl-dumbbell', 'exercises(week:) gives that week\'s list');
+  ok(pr.weekChanges.length === 1 && pr.weekChanges[0].fromWeek === 5 && pr.weekChanges[0].toWeek === 8, 'weekChanges lists the weeks that differ');
+  ok(pr.exercises[0].sets[0].restSeconds === 150 && pr.w6[0].sets[0].restSeconds === null, 'routine sets carry their own rest');
+  r = await gql(`{ routineFolder(id: "${folder}") { weeks currentWeek } }`); ok(r.body.data.routineFolder.weeks === null && r.body.data.routineFolder.currentWeek === null, 'a normal folder has no weeks');
+  r = await gql(`mutation($i: RoutineInput!) { updateRoutine(id: "${R}", input: $i) { title weekChanges { fromWeek } } }`, { i: { title: 'Arms v2', folderId: P, exercises: [{ exerciseId: 'concentration-curl' }] } });
+  ok(r.body.data?.updateRoutine.title === 'Arms v2' && r.body.data.updateRoutine.weekChanges.length === 1, 'updateRoutine keeps the week changes');
+  r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-04T17:00:00Z", routineId: "${R}", programWeek: 3, exercises: [{ exerciseId: "bicep-curl-barbell", sets: [{ reps: 10, restSeconds: 240 }, { reps: 8 }] }] }) { id programWeek exercises { sets { restSeconds } } } }`);
+  const pw = r.body.data?.createWorkout;
+  ok(pw?.programWeek === 3 && pw.exercises[0].sets[0].restSeconds === 240 && pw.exercises[0].sets[1].restSeconds === null, 'workouts take a program week and per-set rest ' + (r.body.errors ? JSON.stringify(r.body.errors) : ''));
+  r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-04T17:00:00Z", exercises: [{ exerciseId: "bicep-curl-barbell", sets: [{ reps: 1, restSeconds: 4000 }] }] }) { id } }`);
+  ok(code(r) === 'BAD_USER_INPUT', 'restSeconds over an hour -> BAD_USER_INPUT');
+  await gql(`mutation { deleteWorkout(id: "${pw.id}") }`);
+}
+
 // ---- errors never leak internals
 const leaky = createHandler({ rpc: async (fn, args) => { if (fn === 'api_workouts') throw new Error('connection to 10.0.0.5 refused'); return rpc(fn, args); }, log: () => {} });
 r = await (async () => { const res = await leaky(new Request('https://ironwood.test/api/graphql', { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': keyA }, body: JSON.stringify({ query: '{ workoutCount }' }) })); return { body: await res.json() }; })();

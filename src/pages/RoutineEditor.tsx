@@ -6,7 +6,12 @@ import { ask, toast } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { cloneExercises } from '../lib/ops';
-import type { Routine, WorkoutExercise } from '../types';
+import { applyWeekEdit, currentWeek, exercisesForWeek, fmtWeeks, isProgram, laterChanges, signature, weekLists, type EditScope } from '../lib/program';
+import type { Folder, Routine, WorkoutExercise } from '../types';
+
+type Plan = Pick<Routine, 'exercises' | 'variants'>;
+
+const clean = (list: WorkoutExercise[]) => list.map((we) => ({ ...we, sets: we.sets.map((s) => ({ ...s, done: false, target: undefined })) }));
 
 export function RoutineEditor() {
   const { id } = useParams();
@@ -17,8 +22,13 @@ export function RoutineEditor() {
   const isNew = !id || id === 'new';
   const [loaded, setLoaded] = useState(isNew && !search.get('from'));
   const [routine, setRoutine] = useState<Routine | null>(null);
+  const [program, setProgram] = useState<(Folder & { weeks: number }) | null>(null);
   const [name, setName] = useState('');
+  // Every week's exercises as saved so far; `exercises` is the week being edited.
+  const [plan, setPlan] = useState<Plan>({ exercises: [] });
+  const [week, setWeek] = useState(1);
   const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
+  const [weekDirty, setWeekDirty] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -26,9 +36,15 @@ export function RoutineEditor() {
       if (!isNew) {
         const r = await db.routines.get(id!);
         if (r) {
+          const f = r.folderId ? await db.folders.get(r.folderId) : undefined;
+          const p = isProgram(f) ? f : null;
+          const w = p ? currentWeek(p) : 1;
           setRoutine(r);
+          setProgram(p);
           setName(r.name);
-          setExercises(r.exercises);
+          setPlan({ exercises: r.exercises, variants: r.variants });
+          setWeek(w);
+          setExercises(p ? exercisesForWeek(r, w) : r.exercises);
         }
       } else if (search.get('from')) {
         // "Save as routine" from a logged workout
@@ -42,15 +58,53 @@ export function RoutineEditor() {
     })();
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Ask which weeks the edits to the current week apply to; null if the user backs out. */
+  const askScope = async (): Promise<EditScope | null> => {
+    if (!program || program.weeks === 1) return 'all';
+    const later = laterChanges(plan, program.weeks, week);
+    const buttons = [
+      { label: `Week ${week} Only`, kind: 'secondary' as const, value: 'week' },
+      ...(week < program.weeks ? [{ label: `Week ${week} Onward`, kind: 'secondary' as const, value: 'onward' }] : []),
+      { label: `All ${program.weeks} Weeks`, kind: 'secondary' as const, value: 'all' },
+      { label: 'Cancel', kind: 'secondary' as const, value: 'cancel' },
+    ];
+    const note = later.length
+      ? `Week ${fmtWeeks(later)} ${later.length === 1 ? 'has' : 'have'} its own changes: "Onward" and "All" replace them.`
+      : undefined;
+    const r = await ask(`Apply changes to which weeks?`, note, buttons);
+    return r === 'week' || r === 'onward' || r === 'all' ? r : null;
+  };
+
+  /** Fold the current week's edits into the plan. */
+  const commitWeek = async (): Promise<Plan | null> => {
+    if (!program) return { exercises: clean(exercises), variants: plan.variants };
+    if (!weekDirty) return plan;
+    const scope = await askScope();
+    if (!scope) return null;
+    const next = applyWeekEdit(plan, program.weeks, week, clean(exercises), scope);
+    setPlan(next);
+    setWeekDirty(false);
+    return next;
+  };
+
+  const switchWeek = async (w: number) => {
+    if (w === week) return;
+    const next = await commitWeek();
+    if (!next) return;
+    setWeek(w);
+    setExercises(exercisesForWeek(next, w));
+  };
+
   const save = async () => {
     if (!name.trim()) return toast('Give the routine a name');
+    const next = await commitWeek();
+    if (!next) return;
     const now = Date.now();
-    const clean = exercises.map((we) => ({ ...we, sets: we.sets.map((s) => ({ ...s, done: false, target: undefined })) }));
     if (routine) {
-      await db.routines.update(routine.id, { name: name.trim(), exercises: clean, updatedAt: now });
+      await db.routines.update(routine.id, { name: name.trim(), exercises: next.exercises, variants: next.variants ?? [], updatedAt: now });
     } else {
       const count = await db.routines.count();
-      await db.routines.add({ id: uid(), name: name.trim(), notes: '', folderId: null, order: count, exercises: clean, createdAt: now, updatedAt: now });
+      await db.routines.add({ id: uid(), name: name.trim(), notes: '', folderId: null, order: count, exercises: clean(exercises), createdAt: now, updatedAt: now });
     }
     nav('/workout', { replace: true });
   };
@@ -67,6 +121,10 @@ export function RoutineEditor() {
   };
 
   if (!loaded) return null;
+
+  // Weeks whose exercises differ from week 1, counting this week's unsaved edits.
+  const lists = program ? weekLists(plan, program.weeks).map((l, i) => (i + 1 === week && weekDirty ? exercises : l)) : [];
+  const differs = (w: number) => signature(lists[w - 1]) !== signature(lists[0]);
 
   return (
     <div className="page no-tabs">
@@ -92,6 +150,21 @@ export function RoutineEditor() {
           setDirty(true);
         }}
       />
+      {program && (
+        <>
+          <div className="chips week-chips" role="tablist" aria-label="Program week">
+            {Array.from({ length: program.weeks }, (_, i) => i + 1).map((w) => (
+              <button key={w} role="tab" aria-selected={w === week} className={'chip' + (w === week ? ' on' : '')} onClick={() => switchWeek(w)}>
+                Week {w}
+                {w > 1 && differs(w) && <span className="week-dot" aria-label="has changes" />}
+              </button>
+            ))}
+          </div>
+          <div className="week-hint">
+            {program.name}: editing week {week}. When you save or switch weeks, you choose which weeks the changes apply to.
+          </div>
+        </>
+      )}
       {exercises.length === 0 && (
         <div className="empty" style={{ paddingBottom: 8 }}>
           <Icon name="dumbbell" size={40} stroke={1.6} />
@@ -104,6 +177,7 @@ export function RoutineEditor() {
         update={(fn) => {
           setExercises(fn);
           setDirty(true);
+          setWeekDirty(true);
         }}
         mode="routine"
         history={history}
