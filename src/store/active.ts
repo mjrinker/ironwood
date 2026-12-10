@@ -19,9 +19,17 @@ export interface RestTimer {
   total: number;
 }
 
+/** The set just completed, waiting for a 1–10 rating. */
+export interface EffortAsk {
+  exId: string;
+  setId: string;
+}
+
 interface ActiveState {
   workout: ActiveWorkout | null;
   rest: RestTimer | null;
+  effort: EffortAsk | null;
+  askEffort: (a: EffortAsk | null) => void;
   start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId' | 'programWeek'>>) => void;
   patch: (p: Partial<ActiveWorkout>) => void;
   setExercises: (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
@@ -45,9 +53,12 @@ export const useActive = create<ActiveState>()(
     (set, get) => ({
       workout: null,
       rest: null,
+      effort: null,
+      askEffort: (effort) => set({ effort }),
       start: (init) =>
         set({
           rest: null,
+          effort: null,
           workout: {
             id: uid(),
             name: init?.name ?? defaultWorkoutName(),
@@ -66,7 +77,7 @@ export const useActive = create<ActiveState>()(
         const w = get().workout;
         if (w) set({ workout: { ...w, exercises: fn(w.exercises) } });
       },
-      discard: () => set({ workout: null, rest: null }),
+      discard: () => set({ workout: null, rest: null, effort: null }),
       startRest: (sec) => set({ rest: sec > 0 ? { endsAt: Date.now() + sec * 1000, total: sec } : null }),
       adjustRest: (delta) => {
         const r = get().rest;

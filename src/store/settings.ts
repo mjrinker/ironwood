@@ -20,6 +20,8 @@ export interface Settings {
   defaultRest: number;
   timerSound: boolean;
   keepAwake: boolean;
+  /** Ask how hard each working set was (1–10) after completing it. */
+  askEffort: boolean;
   weekStartsMonday: boolean;
   showRpe: boolean;
   /** Apple Health via Shortcuts */
@@ -47,6 +49,7 @@ export const useSettings = create<Settings>()(
       defaultRest: 90,
       timerSound: true,
       keepAwake: true,
+      askEffort: true,
       weekStartsMonday: true,
       showRpe: false,
       healthEnabled: false,

@@ -13,7 +13,8 @@ import { useSettings } from '../store/settings';
 
 export function ActiveWorkout() {
   const nav = useNavigate();
-  const { workout, setExercises, discard, startRest, rest } = useActive();
+  const { workout, setExercises, discard, startRest, rest, askEffort } = useActive();
+  const askEffortOn = useSettings((x) => x.askEffort);
   const settings = useSettings();
   const history = useWorkouts();
   const exMap = useExerciseMap();
@@ -134,6 +135,8 @@ export function ActiveWorkout() {
         exMap={exMap}
         before={workout.start}
         onSetCompleted={(we, list, set) => {
+          // Ask how hard it was (working sets with reps).
+          if (askEffortOn && set.type !== 'warmup' && set.reps != null) askEffort({ exId: we.id, setId: set.id });
           // A set's own rest replaces the exercise's.
           const rest = set.rest ?? we.restSec;
           if (!rest) return;

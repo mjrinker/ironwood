@@ -87,6 +87,7 @@ export function Settings() {
         {row('Default Rest Timer', fmtRest(s.defaultRest), () => setRestSheet(true))}
         {row('Weight Steps', Object.keys(s.increments[s.weightUnit] ?? {}).length ? 'Custom' : 'Default', () => setStepSheet(true))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
+        {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
         {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}
       </div>

@@ -137,3 +137,56 @@ export const totalReps = (s: Pick<WSet, 'reps' | 'myoReps'>) => (s.reps ?? 0) + 
 
 /** "12+4+3" for a set with myo-reps; plain reps otherwise. */
 export const fmtReps = (s: Pick<WSet, 'reps' | 'myoReps'>) => [s.reps ?? 0, ...(s.myoReps ?? []).filter((n) => n > 0)].join('+');
+
+// ---------------------------------------------------------------- how hard was that?
+
+/** Estimated one-rep max (Epley), counting the reps left in the tank. */
+const e1rm = (kg: number, reps: number, rpe: number) => kg * (1 + (reps + Math.max(0, 10 - rpe)) / 30);
+
+/** Effort a set was meant to be done at: its own RPE/RIR target, else a typical hard set. */
+const plannedEffort = (s: WSet) => {
+  const r = s.target?.load ?? s.load;
+  return r?.mode === 'rpe' ? r.value : r?.mode === 'rir' ? rirToRpe(r.value) : 8;
+};
+
+function roundTo(kg: number, eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>) {
+  const step = stepFor(eq, unit, inc);
+  const v = Math.max(0, Math.round(toUnit(kg, unit) / step) * step);
+  return fromUnit(Math.round(v * 1000) / 1000, unit);
+}
+
+export interface EffortTip {
+  /** Suggested weight for the next set, kg. */
+  weight: number;
+  /** The weight the plan would have used, kg (none for effort targets). */
+  planned?: number;
+  /** The next set's effort target, when it has one. */
+  targetRpe?: number;
+}
+
+/**
+ * After you rate a set 1–10: a better weight for the next set, or nothing when the plan still fits.
+ * `planned` is the next set's weight from its rule or target (kg).
+ */
+export function effortTip(done: WSet, rating: number, next: WSet, planned: number | undefined, eq: Equipment, unit: WeightUnit, inc?: Partial<Increments>): EffortTip | undefined {
+  if (!done.weight || !done.reps || next.weight != null) return undefined;
+  const max = e1rm(done.weight, done.reps, rating);
+  const reps = next.reps ?? next.target?.reps ?? done.reps;
+  const rule = next.target?.load ?? next.load;
+  if (rule?.mode === 'rpe' || rule?.mode === 'rir') {
+    const targetRpe = rule.mode === 'rpe' ? rule.value : rirToRpe(rule.value);
+    const weight = roundTo(max / (1 + (reps + 10 - targetRpe) / 30), eq, unit, inc);
+    if (!weight || (planned != null && Math.abs(weight - planned) < 1e-6)) return undefined;
+    return { weight, planned, targetRpe };
+  }
+  if (planned == null || planned <= 0) return undefined;
+  const expected = plannedEffort(done);
+  if (Math.abs(rating - expected) <= 1) return undefined;
+  const raw = planned * (max / e1rm(done.weight, done.reps, expected));
+  const step = fromUnit(stepFor(eq, unit, inc), unit);
+  let weight = roundTo(raw, eq, unit, inc);
+  // A real difference always moves at least one step.
+  if (Math.abs(weight - planned) < step / 2) weight = roundTo(planned + Math.sign(raw - planned) * step, eq, unit, inc);
+  if (weight <= 0 || Math.abs(weight - planned) < 1e-6) return undefined;
+  return { weight, planned };
+}

@@ -1,6 +1,6 @@
 // Run: npm run test:db
 // Set weight rules (src/lib/loads.ts): next-set weights, rounding to equipment steps, labels.
-import { fmtReps, loadLabel, loadSentence, myoSentence, nextWeight, stepFor, suggestedWeights, totalReps } from '../../src/lib/loads.ts';
+import { effortTip, fmtReps, loadLabel, loadSentence, myoSentence, nextWeight, stepFor, suggestedWeights, totalReps } from '../../src/lib/loads.ts';
 import type { WSet } from '../../src/types.ts';
 
 const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
@@ -41,3 +41,22 @@ ok(loadLabel({ mode: 'delta', value: kgOf(-10) }, 'lbs') === '−10 lb' && loadL
 ok(loadSentence({ mode: 'percent', value: -20 }, 'kg') === '20% less than the set before', 'sentence');
 ok(myoSentence({ kind: 'mini', count: 3, reps: 4 }).startsWith('Then 3 myo mini-sets of 4 reps') && myoSentence({ kind: 'extra', count: 1 }) === 'Then 1 extra rep after a short pause', 'myo sentences');
 ok(totalReps({ reps: 12, myoReps: [4, 3] }) === 19 && fmtReps({ reps: 12, myoReps: [4, 0, 3] }) === '12+4+3' && fmtReps({ reps: 8 }) === '8', 'myo reps count toward totals');
+
+// How hard was that? 30 lb × 10, next set +50% (planned 45 lb).
+const done: WSet = { id: 'd1', type: 'normal', done: true, weight: kgOf(30), reps: 10 };
+const plus50: WSet = { id: 'n1', type: 'normal', done: false, target: { load: { mode: 'percent', value: 50 } } };
+const tip = (rating: number, next = plus50, planned: number | undefined = kgOf(45), eq: 'dumbbell' | 'barbell' = 'dumbbell') => {
+  const t = effortTip(done, rating, next, planned, eq, 'lbs');
+  return t ? lb(t.weight) : undefined;
+};
+ok(tip(7) === undefined && tip(8) === undefined && tip(9) === undefined, 'ratings near a typical hard set keep the plan');
+ok(tip(10) === 40, '10/10: one step lighter (40 lb), got ' + tip(10));
+ok(tip(1)! > 45 && tip(1)! <= 55, '1/10: heavier, got ' + tip(1));
+ok(tip(5) === 50, '5/10: one step up, got ' + tip(5));
+ok(effortTip(done, 10, { ...plus50, weight: kgOf(45) }, kgOf(45), 'dumbbell', 'lbs') === undefined, 'no tip when the next weight is already typed');
+ok(effortTip({ ...done, target: { load: { mode: 'rpe', value: 6 } } }, 7, plus50, kgOf(45), 'dumbbell', 'lbs') === undefined, 'compares with the set\'s own RPE target');
+const rpe8: WSet = { id: 'n2', type: 'normal', done: false, target: { load: { mode: 'rpe', value: 8 }, reps: 10 } };
+const t8 = effortTip(done, 8, rpe8, undefined, 'dumbbell', 'lbs');
+ok(t8?.targetRpe === 8 && lb(t8.weight) === 30, 'RPE 8 next, same reps, rated 8: same weight (' + lb(t8?.weight) + ')');
+const t8b = effortTip(done, 3, rpe8, undefined, 'dumbbell', 'lbs');
+ok(lb(t8b?.weight)! > 30, 'rated 3, next at RPE 8: heavier (' + lb(t8b?.weight) + ')');

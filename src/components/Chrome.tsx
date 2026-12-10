@@ -5,6 +5,7 @@ import { fmtClock } from '../lib/format';
 import { useTick } from '../lib/hooks';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
+import { EffortPrompt } from './EffortPrompt';
 import { Icon } from './Icon';
 import { ask } from './ui';
 
@@ -47,16 +48,18 @@ export function RestWatcher() {
 }
 
 export function RestBar() {
-  const { rest, adjustRest, stopRest } = useActive();
+  const { rest, effort, adjustRest, stopRest } = useActive();
   useTick(250, !!rest);
-  if (!rest) return null;
-  const left = Math.max(0, (rest.endsAt - Date.now()) / 1000);
-  const pct = Math.min(100, (left / rest.total) * 100);
+  if (!rest && !effort) return null;
+  const left = rest ? Math.max(0, (rest.endsAt - Date.now()) / 1000) : 0;
+  const pct = rest ? Math.min(100, (left / rest.total) * 100) : 0;
   return (
     <div className="rest-bar">
       <div className="track">
         <div className="fill" style={{ width: pct + '%' }} />
       </div>
+      <EffortPrompt />
+      {rest && (
       <div className="row">
         <button className="adj" onClick={() => adjustRest(-15)}>
           -15
@@ -69,6 +72,7 @@ export function RestBar() {
           Skip
         </button>
       </div>
+      )}
     </div>
   );
 }
