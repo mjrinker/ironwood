@@ -386,7 +386,14 @@ function SetTable({
     return recordKeysFor(ex.type).map((k) => [k, bestOf(sets, k).value] as const);
   }, [mode, history, before, ex.id, ex.type]);
 
-  const cols = `34px minmax(0,1fr) ${fields.map(() => (fields.length === 1 ? '96px' : '66px')).join(' ')}${showCheck ? ' 34px' : ''}`;
+  // Routines: reps are a fixed count or a range (min–max), switched per exercise.
+  const [rangeOn, setRangeOn] = useState(() => we.sets.some((s) => s.repsMax != null));
+  const rangeMode = mode === 'routine' && fields.includes('reps') && (rangeOn || we.sets.some((s) => s.repsMax != null));
+  const setRepsMode = (range: boolean) => {
+    setRangeOn(range);
+    if (!range) onChange(we.sets.map(({ repsMax: _m, ...s }) => s));
+  };
+  const cols = `34px minmax(0,1fr) ${fields.map((f) => (fields.length === 1 || (f === 'reps' && rangeMode) ? '96px' : '66px')).join(' ')}${showCheck ? ' 34px' : ''}`;
 
   const label = (f: Field) =>
     f === 'weight' ? weightHeader(ex.type, settings.weightUnit) : f === 'reps' ? 'Reps' : f === 'duration' ? 'Time' : settings.distanceUnit.toUpperCase();
@@ -505,6 +512,16 @@ function SetTable({
 
   return (
     <div>
+      {mode === 'routine' && fields.includes('reps') && (
+        <div className="seg reps-mode" role="tablist" aria-label="Reps">
+          <button role="tab" aria-selected={!rangeMode} className={rangeMode ? '' : 'on'} onClick={() => setRepsMode(false)}>
+            Fixed reps
+          </button>
+          <button role="tab" aria-selected={rangeMode} className={rangeMode ? 'on' : ''} onClick={() => setRepsMode(true)}>
+            Rep range
+          </button>
+        </div>
+      )}
       <div className="set-grid set-head" style={{ gridTemplateColumns: cols }}>
         <div>Set</div>
         <div className="prev">Previous</div>
@@ -539,10 +556,22 @@ function SetTable({
                 {p ? fmtSet(p, ex.type, settings) : '—'}
               </button>
               {fields.map((f) =>
-                f === 'reps' && mode === 'routine' && s.repsMax != null ? (
-                  <button key={f} className="cell-input range-cell" onClick={() => setRangeIdx(i)} aria-label={`Rep range for set ${i + 1}`}>
-                    {s.reps ?? '?'}–{s.repsMax}
-                  </button>
+                f === 'reps' && rangeMode ? (
+                  <div key={f} className="range-pair">
+                    <NumInput value={s.reps} decimals={false} placeholder="min" onChange={(v) => patchSet(i, (x) => ({ ...x, reps: v }))} />
+                    <span>–</span>
+                    <NumInput
+                      value={s.repsMax}
+                      decimals={false}
+                      placeholder="max"
+                      onChange={(v) =>
+                        patchSet(i, (x) => {
+                          const { repsMax: _m, ...rest } = x;
+                          return v == null ? rest : { ...rest, repsMax: v };
+                        })
+                      }
+                    />
+                  </div>
                 ) : (
                   <FieldInput
                     key={f}

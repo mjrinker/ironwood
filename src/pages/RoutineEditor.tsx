@@ -7,11 +7,12 @@ import { db, uid } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { cloneExercises } from '../lib/ops';
 import { applyWeekEdit, currentWeek, exercisesForWeek, fmtWeeks, isProgram, laterChanges, signature, weekLists, type EditScope } from '../lib/program';
+import { normalRange } from '../lib/progression';
 import type { Folder, Routine, WorkoutExercise } from '../types';
 
 type Plan = Pick<Routine, 'exercises' | 'variants'>;
 
-const clean = (list: WorkoutExercise[]) => list.map((we) => ({ ...we, sets: we.sets.map((s) => ({ ...s, done: false, target: undefined })) }));
+const clean = (list: WorkoutExercise[]) => list.map((we) => ({ ...we, sets: we.sets.map((s) => normalRange({ ...s, done: false, target: undefined })) }));
 
 export function RoutineEditor() {
   const { id } = useParams();

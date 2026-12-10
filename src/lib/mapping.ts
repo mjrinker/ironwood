@@ -1,6 +1,8 @@
 // Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
 import type { Exercise, Folder, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
 
+import { normalRange } from './progression.ts';
+
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (s: string | null | undefined) => (s ? Date.parse(s) : undefined);
 const num = (v: unknown) => (v == null ? undefined : Number(v));
@@ -8,6 +10,8 @@ const num = (v: unknown) => (v == null ? undefined : Number(v));
 /* ---------------- to server ---------------- */
 
 function setOut(s: WSet, kind: 'workout' | 'routine') {
+  // Typed backwards (12–8) or the same at both ends (8–8): store it the right way round.
+  if (kind === 'routine') s = normalRange(s);
   return {
     id: s.id,
     type: s.type,

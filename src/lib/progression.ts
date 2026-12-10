@@ -121,3 +121,11 @@ export function dropTip(sets: WSet[], index: number, ex: Pick<Exercise, 'type' |
   if (Math.abs(weight - done.weight) < 1e-6) return undefined;
   return { nextIndex, weight, min };
 }
+
+/** A routine set's range the right way round: lower number first; the same at both ends is a fixed count. */
+export function normalRange<T extends Pick<WSet, 'reps' | 'repsMax'>>(s: T): T {
+  if (s.repsMax == null || s.reps == null) return s;
+  const [lo, hi] = s.reps <= s.repsMax ? [s.reps, s.repsMax] : [s.repsMax, s.reps];
+  const { repsMax: _m, ...rest } = s;
+  return (lo === hi ? { ...rest, reps: lo } : { ...rest, reps: lo, repsMax: hi }) as T;
+}

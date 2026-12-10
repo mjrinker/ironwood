@@ -140,9 +140,15 @@ same(mBack, measurement, 'measurement survives the round trip');
   const kept = (await db.query<{ progression: boolean }>('select progression from routines where id = $1', [r3.id])).rows[0];
   ok(kept.progression === true, 'a save without progression keeps it');
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  const back12 = { ...r3, id: id(), exercises: [{ ...r3.exercises[0], id: id(), sets: [{ id: id(), type: 'normal' as const, reps: 12, repsMax: 8, done: false }, { id: id(), type: 'normal' as const, reps: 10, repsMax: 10, done: false }] }] };
+  await db.query('select sync_push($1)', [{ routines: [routineOut(back12)] }]);
+  const fixed = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', back12.id)).exercises[0].sets;
+  ok(fixed[0].reps === 8 && fixed[0].repsMax === 12 && fixed[1].reps === 10 && fixed[1].repsMax === undefined, 'a range typed backwards is stored the right way round; 10–10 is just 10');
   let bad = false;
+  const raw = routineOut(back12);
+  raw.exercises[0].sets[0] = { ...raw.exercises[0].sets[0], reps: 12, reps_max: 8 };
   try {
-    await db.query('select sync_push($1)', [{ routines: [routineOut({ ...r3, id: id(), exercises: [{ ...r3.exercises[0], id: id(), sets: [{ id: id(), type: 'normal', reps: 12, repsMax: 8, done: false }] }] })] }]);
+    await db.query('select sync_push($1)', [{ routines: [{ ...raw, id: id(), exercises: [{ ...raw.exercises[0], id: id(), sets: [{ ...raw.exercises[0].sets[0], id: id() }] }] }] }]);
   } catch { bad = true; }
   ok(bad, 'the database rejects a range whose top is below its bottom');
 }

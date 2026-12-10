@@ -2239,3 +2239,15 @@ pre.code.result {
   background: var(--accent);
   color: var(--on-accent);
 }
+.reps-mode {
+  margin: 2px 16px 8px;
+  max-width: 260px;
+}
+.range-pair {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-2);
+  font-weight: 600;
+}
