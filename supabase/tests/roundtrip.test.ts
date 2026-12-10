@@ -57,7 +57,7 @@ same(mBack, measurement, 'measurement survives the round trip');
 // ---- programs and per-set rest
 {
   const { folderIn, folderOut } = await import('../../src/lib/mapping.ts');
-  const folder = { id: id(), name: 'Modern Physique', order: 0, collapsed: false, weeks: 8, currentWeek: 3 };
+  const folder = { id: id(), name: 'Modern Physique', order: 0, collapsed: false, weeks: 8, currentWeek: 3, archivedAt: Date.parse('2026-12-01T10:00:00.123Z') };
   const ex = (exerciseId: string, rest?: number) => ({ id: id(), exerciseId, notes: '', restSec: 60, supersetId: null,
     sets: [{ id: id(), type: 'warmup' as const, reps: 12, done: false, ...(rest != null ? { rest } : {}) }, { id: id(), type: 'normal' as const, weight: 30, reps: 10, done: false }] });
   const prog: Routine = {
@@ -69,7 +69,7 @@ same(mBack, measurement, 'measurement survives the round trip');
     exercises: [{ ...workout.exercises[0], id: id(), sets: [{ id: id(), type: 'normal', weight: 100, reps: 5, rest: 240, done: true }] }], exerciseIds: ['bench-press-barbell'] };
   await db.query('select sync_push($1)', [{ folders: [folderOut(folder)], routines: [routineOut(prog)], workouts: [workoutOut(pw)] }]);
   const fBack = folderIn((await db.query<{ j: Record<string, unknown> }>('select to_jsonb(f) j from folders f where id = $1', [folder.id])).rows[0].j);
-  same(fBack, folder, 'program folder (weeks, current week) survives the round trip');
+  same(fBack, folder, 'program folder (weeks, current week, archived) survives the round trip');
   const pBack = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', prog.id));
   same({ ...pBack, createdAt: 0, updatedAt: 0 }, prog, 'routine week variants and set rests survive the round trip');
   const pwBack = workoutIn(await nested('workouts', 'workout_exercises', 'workout_sets', 'workout_id', 'workout_exercise_id', pw.id));

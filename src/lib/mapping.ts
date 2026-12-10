@@ -67,6 +67,7 @@ export function folderOut(f: Folder, deletedAt?: number) {
     collapsed: !!f.collapsed,
     weeks: f.weeks ?? null,
     current_week: f.weeks ? (f.currentWeek ?? 1) : null,
+    archived_at: iso(f.archivedAt ?? undefined),
     deleted_at: iso(deletedAt),
   };
 }
@@ -190,7 +191,7 @@ export function routineIn(r: Row): Routine {
 }
 
 export function folderIn(r: Row): Folder {
-  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed, weeks: r.weeks ?? null, currentWeek: r.current_week ?? null };
+  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed, weeks: r.weeks ?? null, currentWeek: r.current_week ?? null, ...(r.archived_at ? { archivedAt: Date.parse(r.archived_at) } : {}) };
 }
 
 export function exerciseIn(r: Row): Exercise {

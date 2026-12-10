@@ -1919,3 +1919,60 @@ pre.code.result {
   font-size: 13px;
   color: var(--text-2);
 }
+
+/* Drag-to-reorder lists */
+.drag-list.dragging {
+  user-select: none;
+}
+.drag-row {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 4px 0 16px;
+  border-bottom: 0.5px solid var(--line);
+  background: var(--sheet);
+  position: relative;
+  transition: transform 0.18s ease;
+}
+.drag-row.lifted {
+  transition: none;
+  z-index: 2;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  border-bottom-color: transparent;
+}
+.drag-handle {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  touch-action: none;
+  cursor: grab;
+}
+.drag-list.dragging .drag-handle {
+  cursor: grabbing;
+}
+.reorder-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+
+/* Archived folders, at the bottom of the routine list */
+.folder-head.archived-toggle {
+  width: 100%;
+  gap: 8px;
+  margin-top: 20px;
+  color: var(--text-2);
+  text-align: left;
+}
+.archived-list {
+  opacity: 0.85;
+}
+.drag-row > .grow,
+.reorder-row .grow {
+  flex: 1;
+  min-width: 0;
+}

@@ -136,6 +136,7 @@ export function folderOut(f) {
     index: f.position ?? 0,
     weeks: f.weeks ?? null,
     currentWeek: f.weeks ? (f.current_week ?? 1) : null,
+    archivedAt: f.archived_at ? iso(f.archived_at) : null,
     createdAt: iso(f.created_at),
     updatedAt: iso(f.updated_at),
   };
@@ -310,6 +311,7 @@ export function filterIn(f) {
     out.exercise_id = f.exerciseId;
   }
   if (f.unfiled != null) out.unfiled = f.unfiled;
+  if (f.archived != null) out.archived = f.archived;
   if (f.isCustom != null) out.custom = f.isCustom;
   if (f.type != null) out.type = low(f.type);
   if (f.equipment != null) out.equipment = low(f.equipment);

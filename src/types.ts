@@ -130,6 +130,8 @@ export interface Folder {
   collapsed?: boolean;
   weeks?: number | null;
   currentWeek?: number | null;
+  /** When it was archived: hidden from the routine list, kept until unarchived or deleted. */
+  archivedAt?: number | null;
   /** Sync bookkeeping, local only. */
   dirty?: number;
   syncedAt?: number;

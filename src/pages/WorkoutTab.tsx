@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { DragList } from '../components/DragList';
 import { Icon } from '../components/Icon';
-import { actionSheet, ask, confirmDanger, toast } from '../components/ui';
+import { actionSheet, ask, confirmDanger, Sheet, toast } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap } from '../lib/hooks';
 import { conversionChanges, planConversion } from '../lib/convert';
@@ -16,12 +18,31 @@ export function WorkoutTab() {
   const active = useActive((s) => s.workout);
   const exMap = useExerciseMap();
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), []) ?? [];
-  const folders = useLiveQuery(() => db.folders.orderBy('order').toArray(), []) ?? [];
+  const allFolders = useLiveQuery(() => db.folders.orderBy('order').toArray(), []) ?? [];
+  const folders = allFolders.filter((f) => !f.archivedAt);
+  const archived = allFolders.filter((f) => f.archivedAt);
+  const [showArchived, setShowArchived] = useState(false);
+  const [reordering, setReordering] = useState(false);
 
   const newFolder = async () => {
     const name = prompt('Folder name');
     if (!name?.trim()) return;
-    await db.folders.add({ id: uid(), name: name.trim(), order: folders.length });
+    await db.folders.add({ id: uid(), name: name.trim(), order: Math.max(-1, ...allFolders.map((f) => f.order)) + 1 });
+  };
+
+  // Drag order among the folders in use; archived ones keep their place after them.
+  const moveFolder = (from: number, to: number) => {
+    const list = [...folders];
+    const [f] = list.splice(from, 1);
+    list.splice(to, 0, f);
+    db.transaction('rw', db.folders, async () => {
+      for (const [i, x] of [...list, ...archived].entries()) if (x.order !== i) await db.folders.update(x.id, { order: i });
+    });
+  };
+
+  const setArchived = async (f: Folder, on: boolean) => {
+    await db.folders.update(f.id, { archivedAt: on ? Date.now() : null });
+    toast(on ? `Archived ${f.name}` : `${f.name} is back in your routines`);
   };
 
   const askWeeks = (current?: number | null) => {
@@ -74,7 +95,7 @@ export function WorkoutTab() {
       { label: 'Cancel', kind: 'secondary', value: 'cancel' },
     ]);
     if (mode !== 'replace' && mode !== 'copy') return;
-    const c = conversionChanges(f, inside, workouts, plan, mode, folders.length);
+    const c = conversionChanges(f, inside, workouts, plan, mode, Math.max(-1, ...allFolders.map((x) => x.order)) + 1);
     await db.transaction('rw', db.folders, db.routines, db.workouts, async () => {
       if (mode === 'replace') {
         await db.folders.update(f.id, { weeks: c.program.weeks, currentWeek: c.program.currentWeek });
@@ -136,7 +157,9 @@ export function WorkoutTab() {
   const folderMenu = (f: Folder) =>
     actionSheet(
       [
-        ...programItems(f),
+        ...(f.archivedAt
+          ? [{ label: 'Unarchive Folder', icon: 'unarchive' as const, onClick: () => setArchived(f, false) }]
+          : [...programItems(f), ...(folders.length > 1 ? [{ label: 'Reorder Folders', icon: 'sort' as const, onClick: () => setReordering(true) }] : [])]),
         {
           label: 'Rename Folder',
           icon: 'edit',
@@ -145,6 +168,9 @@ export function WorkoutTab() {
             if (name?.trim()) await db.folders.update(f.id, { name: name.trim() });
           },
         },
+        ...(f.archivedAt
+          ? []
+          : [{ label: 'Archive Folder', icon: 'archive' as const, onClick: () => setArchived(f, true) }]),
         {
           label: 'Delete Folder',
           icon: 'trash',
@@ -236,7 +262,37 @@ export function WorkoutTab() {
     );
   };
 
-  const loose = routines.filter((r) => !r.folderId || !folders.some((f) => f.id === r.folderId));
+  const folderBlock = (f: Folder) => {
+    const inside = routines.filter((r) => r.folderId === f.id);
+    return (
+      <div key={f.id}>
+        <div className="folder-head">
+          <button style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }} onClick={() => db.folders.update(f.id, { collapsed: !f.collapsed })}>
+            <Icon name={f.collapsed ? 'right' : 'down'} size={18} />
+            <span className="grow">
+              {f.name} ({inside.length})
+            </span>
+          </button>
+          {isProgram(f) && (
+            <button className="week-pill" onClick={() => pickWeek(f)} aria-label="Current week">
+              Week {currentWeek(f)} of {f.weeks}
+            </button>
+          )}
+          <button className="nav-btn" onClick={() => folderMenu(f)} aria-label="Folder options">
+            <Icon name="more" />
+          </button>
+        </div>
+        {!f.collapsed && inside.map((r) => card(r, isProgram(f) ? f : undefined))}
+        {!f.collapsed && inside.length === 0 && (
+          <div className="muted" style={{ padding: '0 16px 10px', fontSize: 14 }}>
+            Empty. Move a routine here from its ••• menu.
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const loose = routines.filter((r) => !r.folderId || !allFolders.some((f) => f.id === r.folderId));
 
   return (
     <div className={'page' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
@@ -266,7 +322,7 @@ export function WorkoutTab() {
         </button>
       </div>
 
-      {routines.length === 0 && folders.length === 0 && (
+      {routines.length === 0 && allFolders.length === 0 && (
         <div className="tip" style={{ marginTop: 20 }}>
           <b>No routines yet.</b> Build one for each day of your split — Push, Pull, Legs, whatever you run — and start it with one tap.
         </div>
@@ -279,35 +335,39 @@ export function WorkoutTab() {
       )}
       {loose.map((r) => card(r))}
 
-      {folders.map((f) => {
-        const inside = routines.filter((r) => r.folderId === f.id);
-        return (
-          <div key={f.id}>
-            <div className="folder-head">
-              <button style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }} onClick={() => db.folders.update(f.id, { collapsed: !f.collapsed })}>
-                <Icon name={f.collapsed ? 'right' : 'down'} size={18} />
-                <span className="grow">
-                  {f.name} ({inside.length})
-                </span>
-              </button>
-              {isProgram(f) && (
-                <button className="week-pill" onClick={() => pickWeek(f)} aria-label="Current week">
-                  Week {currentWeek(f)} of {f.weeks}
-                </button>
-              )}
-              <button className="nav-btn" onClick={() => folderMenu(f)} aria-label="Folder options">
-                <Icon name="more" />
-              </button>
+      {folders.map(folderBlock)}
+
+      {archived.length > 0 && (
+        <>
+          <button className="folder-head archived-toggle" onClick={() => setShowArchived(!showArchived)} aria-expanded={showArchived}>
+            <Icon name="archive" size={18} />
+            <span className="grow">Archived Folders ({archived.length})</span>
+            <Icon name={showArchived ? 'down' : 'right'} size={18} />
+          </button>
+          {showArchived && <div className="archived-list">{archived.map(folderBlock)}</div>}
+        </>
+      )}
+
+      <Sheet open={reordering} onClose={() => setReordering(false)} title="Reorder Folders">
+        <DragList
+          items={folders}
+          keyOf={(f) => f.id}
+          label={(f) => f.name}
+          onMove={moveFolder}
+          render={(f) => (
+            <div className="reorder-row">
+              <Icon name="folder" size={20} />
+              <span className="grow">{f.name}</span>
+              <span className="muted">{routines.filter((r) => r.folderId === f.id).length}</span>
             </div>
-            {!f.collapsed && inside.map((r) => card(r, isProgram(f) ? f : undefined))}
-            {!f.collapsed && inside.length === 0 && (
-              <div className="muted" style={{ padding: '0 16px 10px', fontSize: 14 }}>
-                Empty. Move a routine here from its ••• menu.
-              </div>
-            )}
-          </div>
-        );
-      })}
+          )}
+        />
+        <div className="pad" style={{ paddingTop: 8 }}>
+          <button className="btn primary" onClick={() => setReordering(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

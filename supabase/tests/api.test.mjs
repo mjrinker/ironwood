@@ -213,6 +213,23 @@ ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBody
   await gql(`mutation { deleteWorkout(id: "${pw.id}") }`);
 }
 
+// ---- archived folders
+{
+  const F = crypto.randomUUID();
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${A}', false);`);
+  await db.query('select sync_push($1)', [{ folders: [{ id: F, name: 'Old Split', position: 9, archived_at: '2026-12-01T10:00:00Z' }] }]);
+  await db.exec('reset role');
+  r = await gql(`{ routineFolder(id: "${F}") { archivedAt } }`);
+  ok(r.body.data?.routineFolder.archivedAt === '2026-12-01T10:00:00.000Z', 'archivedAt ' + JSON.stringify(r.body.errors ?? ''));
+  const all = (await gql('{ routineFolders(pageSize: 100) { totalCount } }')).body.data.routineFolders.totalCount;
+  const arch = (await gql('{ routineFolders(pageSize: 100, filter: { archived: true }) { totalCount items { id } } }')).body.data.routineFolders;
+  const used = (await gql('{ routineFolders(pageSize: 100, filter: { archived: false }) { totalCount items { id } } }')).body.data.routineFolders;
+  ok(arch.totalCount === 1 && arch.items[0].id === F && used.totalCount === all - 1 && !used.items.some((x) => x.id === F), 'filter by archived');
+  r = await gql(`mutation { updateRoutineFolder(id: "${F}", input: { title: "Old Split 2" }) { title archivedAt } }`);
+  ok(r.body.data?.updateRoutineFolder.archivedAt != null, 'renaming over the API keeps it archived');
+  r = await gql(`{ routineFolder(id: "${folder}") { archivedAt } }`); ok(r.body.data.routineFolder.archivedAt === null, 'a folder in use has no archivedAt');
+}
+
 // ---- errors never leak internals
 const leaky = createHandler({ rpc: async (fn, args) => { if (fn === 'api_workouts') throw new Error('connection to 10.0.0.5 refused'); return rpc(fn, args); }, log: () => {} });
 r = await (async () => { const res = await leaky(new Request('https://ironwood.test/api/graphql', { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': keyA }, body: JSON.stringify({ query: '{ workoutCount }' }) })); return { body: await res.json() }; })();

@@ -1,7 +1,10 @@
 import type { CSSProperties } from 'react';
 import type { IconType } from 'react-icons';
 import {
+  TbArchive,
+  TbArchiveOff,
   TbArrowsLeftRight,
+  TbArrowsSort,
   TbBarbell,
   TbBolt,
   TbCalendar,
@@ -72,6 +75,9 @@ const ICONS = {
   link: TbLink,
   swap: TbArrowsLeftRight,
   reorder: TbMenu2,
+  sort: TbArrowsSort,
+  archive: TbArchive,
+  unarchive: TbArchiveOff,
   note: TbNote,
   play: TbPlayerPlayFilled,
   bolt: TbBolt,

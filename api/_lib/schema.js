@@ -244,6 +244,8 @@ type RoutineFolder {
   weeks: Int
   "Set for programs: the week the app is on."
   currentWeek: Int
+  "When the folder was archived in the app; null if it isn't."
+  archivedAt: DateTime
   createdAt: DateTime!
   updatedAt: DateTime!
 }
@@ -419,6 +421,8 @@ input RoutineFilter {
 input RoutineFolderFilter {
   "Matches the title."
   search: String
+  "true: only archived folders; false: only folders in use. Leave out for both."
+  archived: Boolean
 }
 
 input ExerciseFilter {
