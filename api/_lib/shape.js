@@ -374,3 +374,137 @@ export function filterIn(f) {
   if (out.from && out.before && out.from >= out.before) throw userError('fromDate must be earlier than beforeDate');
   return out;
 }
+
+/* ---------------- gyms ---------------- */
+
+const GYM_KEYS = ['dumbbell', 'kettlebell', 'machine', 'cable', 'plate', 'other'];
+const GYM_DEFAULTS = /** @type {Record<string, { bar: number, plates: number[] }>} */ ({
+  lbs: { bar: 45, plates: [45, 35, 25, 10, 5, 2.5] },
+  kg: { bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] },
+});
+
+/** @param {Obj | null | undefined} r */
+const stepsOut = (r) => (r ? { min: num(r.min) ?? 0, max: num(r.max), tiers: (r.tiers ?? []).map((/** @type {Obj} */ t) => ({ step: Number(t.step), upTo: num(t.upTo) })) } : null);
+
+/** @param {Obj} g */
+export function gymOut(g) {
+  /** @type {Obj} */
+  const c = g.config ?? {};
+  return {
+    id: g.id,
+    title: g.name,
+    index: g.position ?? 0,
+    unit: c.unit === 'kg' ? 'KG' : 'LB',
+    barWeight: Number(c.bar ?? 0),
+    plates: (c.plates ?? []).map((/** @type {Obj} */ p) => ({ size: Number(p.size), pairs: p.pairs ?? null })).sort((/** @type {Obj} */ a, /** @type {Obj} */ b) => b.size - a.size),
+    weightSteps: GYM_KEYS.filter((k) => c.steps?.[k]).map((k) => ({ equipment: k.toUpperCase(), steps: stepsOut(c.steps[k]) })),
+    machines: (c.machines ?? []).map((/** @type {Obj} */ m) => ({
+      id: m.id,
+      title: m.name,
+      kind: m.kind === 'stack' ? 'STACK' : 'PLATE_LOADED',
+      startingWeight: m.kind === 'stack' ? null : Number(m.base ?? 0),
+      sides: m.kind === 'stack' ? null : (m.sides ?? 2),
+      maxWeight: m.kind === 'stack' ? null : num(m.steps?.max),
+      steps: m.kind === 'stack' ? stepsOut(m.steps) : null,
+    })),
+    exerciseMachines: Object.entries(c.machineFor ?? {}).map(([exerciseId, machineId]) => ({ exerciseId, machineId })),
+    createdAt: iso(g.created_at),
+    updatedAt: iso(g.updated_at),
+  };
+}
+
+/** @param {Obj} s @param {string} what */
+function stepsIn(s, what) {
+  const min = range(s.min, `${what}.min`, 0, 10000) ?? 0;
+  const max = range(s.max, `${what}.max`, 0, 10000);
+  if (max != null && max <= min) throw userError(`${what}.max must be more than min`);
+  const tiers = /** @type {Obj[]} */ (s.tiers ?? []);
+  if (!tiers.length || tiers.length > 10) throw userError(`${what}.tiers must have 1 to 10 tiers`);
+  const out = tiers.map((t, i) => ({ step: range(t.step, `${what}.tiers[${i}].step`, 0.01, 1000), upTo: range(t.upTo, `${what}.tiers[${i}].upTo`, 0, 10000) }));
+  out.sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
+  // Only the last tier is open-ended.
+  out.forEach((t, i) => {
+    if (i < out.length - 1 && t.upTo == null) throw userError(`${what}: only the last tier can leave out upTo`);
+  });
+  return { min, max, tiers: out.map((t, i) => (i === out.length - 1 ? { step: t.step } : { upTo: t.upTo, step: t.step })) };
+}
+
+/**
+ * A gym's row from an input, on top of the current one (update) or the defaults (create).
+ * @param {Obj} input @param {string} gid @param {Obj | null} current @param {() => string} newId
+ */
+export function gymIn(input, gid, current, newId) {
+  /** @type {Obj} */
+  const cur = current?.config ?? {};
+  const name = input.title != null ? text(input.title, 'title', 80).trim() : current?.name;
+  if (!name) throw userError('title is required');
+  const unit = input.unit != null ? (input.unit === 'KG' ? 'kg' : 'lbs') : (cur.unit ?? 'lbs');
+  const d = GYM_DEFAULTS[unit];
+  /** @type {Obj} */
+  const config = {
+    unit,
+    bar: input.barWeight != null ? range(input.barWeight, 'barWeight', 0, 1000) : (cur.bar ?? d.bar),
+    plates: cur.plates ?? d.plates.map((size) => ({ size })),
+    steps: cur.steps ?? {},
+    machines: cur.machines ?? [],
+    machineFor: cur.machineFor ?? {},
+  };
+  if (input.plates != null) {
+    if (input.plates.length > 30) throw userError('plates: at most 30 sizes');
+    config.plates = input.plates.map((/** @type {Obj} */ p, /** @type {number} */ i) => {
+      const size = range(p.size, `plates[${i}].size`, 0.01, 1000);
+      const pairs = p.pairs == null ? null : range(p.pairs, `plates[${i}].pairs`, 0, 100);
+      if (pairs != null && !Number.isInteger(pairs)) throw userError(`plates[${i}].pairs must be a whole number`);
+      return pairs == null ? { size } : { size, pairs };
+    }).sort((/** @type {Obj} */ a, /** @type {Obj} */ b) => b.size - a.size);
+  }
+  if (input.weightSteps != null) {
+    /** @type {Obj} */
+    const steps = {};
+    input.weightSteps.forEach((/** @type {Obj} */ w, /** @type {number} */ i) => {
+      const k = String(w.equipment).toLowerCase();
+      if (steps[k]) throw userError(`weightSteps: ${w.equipment} is listed twice`);
+      steps[k] = stepsIn(w.steps, `weightSteps[${i}].steps`);
+    });
+    config.steps = steps;
+  }
+  if (input.machines != null) {
+    if (input.machines.length > 200) throw userError('machines: at most 200');
+    const seen = new Set();
+    config.machines = input.machines.map((/** @type {Obj} */ m, /** @type {number} */ i) => {
+      const id = m.id ?? newId();
+      if (!isUuid(id)) throw userError(`machines[${i}].id must be a UUID`);
+      if (seen.has(id)) throw userError(`machines[${i}].id is used twice`);
+      seen.add(id);
+      const title = text(m.title, `machines[${i}].title`, 80).trim();
+      if (!title) throw userError(`machines[${i}].title is required`);
+      if (m.kind === 'STACK') {
+        if (!m.steps) throw userError(`machines[${i}].steps is required for a stack`);
+        return { id, name: title, kind: 'stack', steps: stepsIn(m.steps, `machines[${i}].steps`) };
+      }
+      const sides = m.sides ?? 2;
+      if (sides !== 1 && sides !== 2) throw userError(`machines[${i}].sides must be 1 or 2`);
+      const base = range(m.startingWeight, `machines[${i}].startingWeight`, 0, 5000) ?? 0;
+      const max = range(m.maxWeight, `machines[${i}].maxWeight`, 0, 10000);
+      if (max != null && max <= base) throw userError(`machines[${i}].maxWeight must be more than startingWeight`);
+      return { id, name: title, kind: 'plates', base, sides, ...(max != null ? { steps: { min: 0, max, tiers: [{ step: 1 }] } } : {}) };
+    });
+  }
+  const ids = new Set(config.machines.map((/** @type {Obj} */ m) => m.id));
+  if (input.exerciseMachines != null) {
+    if (input.exerciseMachines.length > 2000) throw userError('exerciseMachines: at most 2000');
+    /** @type {Record<string, string>} */
+    const map = {};
+    input.exerciseMachines.forEach((/** @type {Obj} */ e, /** @type {number} */ i) => {
+      if (typeof e.exerciseId !== 'string' || !e.exerciseId || e.exerciseId.length > 80) throw userError(`exerciseMachines[${i}].exerciseId is not a valid exercise id`);
+      if (!ids.has(e.machineId)) throw userError(`exerciseMachines[${i}].machineId is not one of this gym's machines`);
+      map[e.exerciseId] = e.machineId;
+    });
+    config.machineFor = map;
+  } else {
+    // Machines that are gone take their exercises with them.
+    config.machineFor = Object.fromEntries(Object.entries(config.machineFor).filter(([, id]) => ids.has(id)));
+  }
+  const position = input.index != null ? range(input.index, 'index', 0, 100000) : (current?.position ?? 0);
+  return { id: gid, name, position, config };
+}

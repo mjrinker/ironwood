@@ -78,6 +78,24 @@ export const EXAMPLES: { name: string; query: string; variables?: () => string; 
 }`,
   },
   {
+    name: 'Gyms',
+    query: `query Gyms {
+  gyms {
+    items {
+      title
+      unit
+      barWeight
+      plates { size pairs }
+      weightSteps {
+        equipment
+        steps { min max tiers { step upTo } }
+      }
+      machines { title kind startingWeight }
+    }
+  }
+}`,
+  },
+  {
     name: 'Changes this week',
     query: `query Changes($since: DateTime!) {
   workoutEvents(since: $since, pageSize: 20) {

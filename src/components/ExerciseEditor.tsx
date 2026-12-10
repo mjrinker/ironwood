@@ -626,6 +626,7 @@ function SetTable({
                           ? `${s.target.reps ?? '?'}–${s.target.repsMax}`
                           : undefined
                     }
+                    next={mode === 'routine'}
                     onChange={(v) => setField(i, f, v)}
                   />
                 ),
@@ -707,15 +708,18 @@ function SetTable({
 
 const clockIO = { format: fmtClock, parse: parseClock };
 
-function FieldInput({ field, value, placeholder, hint, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; hint?: string; onChange: (v: number | undefined) => void }) {
+function FieldInput({ field, value, placeholder, hint, next, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; hint?: string; next?: boolean; onChange: (v: number | undefined) => void }) {
   const { weightUnit, distanceUnit } = useSettings();
+  // Routines: the keyboard's Next key (and Enter) moves on to the next box.
+  const nx = next ? ({ enterKeyHint: 'next', onEnter: focusNext } as const) : {};
   if (field === 'duration')
-    return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} />;
-  if (field === 'reps') return <NumInput value={value} onChange={onChange} decimals={false} placeholder={hint ?? (placeholder != null ? String(placeholder) : '0')} />;
+    return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} {...nx} />;
+  if (field === 'reps') return <NumInput {...nx} value={value} onChange={onChange} decimals={false} placeholder={hint ?? (placeholder != null ? String(placeholder) : '0')} />;
   const toD = field === 'weight' ? (v: number) => toDisplayWeight(v, weightUnit) : (v: number) => toDisplayDistance(v, distanceUnit);
   const fromD = field === 'weight' ? (v: number) => fromDisplayWeight(v, weightUnit) : (v: number) => fromDisplayDistance(v, distanceUnit);
   return (
     <NumInput
+      {...nx}
       value={value != null ? Number(trimNum(toD(value))) : undefined}
       placeholder={placeholder != null ? trimNum(toD(placeholder)) : (hint ?? '0')}
       onChange={(v) => onChange(v == null ? undefined : fromD(v))}

@@ -37,6 +37,10 @@ type Query {
   exercises(page: Int = 1, pageSize: Int = 10, filter: ExerciseFilter): ExercisePage!
   exercise(id: ID!): Exercise
 
+  "Your gyms, in the order the app shows them."
+  gyms(page: Int = 1, pageSize: Int = 10, filter: GymFilter): GymPage!
+  gym(id: ID!): Gym
+
   "Your body measurements, newest first."
   bodyMeasurements(page: Int = 1, pageSize: Int = 10, filter: BodyMeasurementFilter): BodyMeasurementPage!
   bodyMeasurement(id: ID!): BodyMeasurement
@@ -61,6 +65,12 @@ type Mutation {
   createExercise(input: ExerciseInput!): Exercise!
   "Only your custom exercises can be changed."
   updateExercise(id: ID!, input: ExerciseInput!): Exercise!
+
+  "\`title\` is required; anything else left out gets the app's defaults for \`unit\`."
+  createGym(input: GymInput!): Gym!
+  "Fields left out of \`input\` keep their current values; lists you send replace the whole list."
+  updateGym(id: ID!, input: GymInput!): Gym!
+  deleteGym(id: ID!): Boolean!
 
   createBodyMeasurement(input: BodyMeasurementInput!): BodyMeasurement!
   "Replaces the measurement: values not in \`input\` are cleared."
@@ -336,6 +346,159 @@ input RoutineFolderInput {
   index: Int
 }
 
+# ---------------------------------------------------------------- gyms
+
+"""
+What a gym has, so weights round to what you can actually load there: how its dumbbells and
+other equipment go up, its bar and plates, and its machines. Every weight in a gym is in the
+gym's own \`unit\`, not in kilograms like the rest of the API.
+"""
+type Gym {
+  id: ID!
+  title: String!
+  index: Int!
+  unit: GymUnit!
+  barWeight: Float!
+  "Plate sizes, heaviest first."
+  plates: [GymPlate!]!
+  "Steps for equipment set up at this gym. Equipment not listed goes up in one even step."
+  weightSteps: [GymWeightSteps!]!
+  machines: [GymMachine!]!
+  "Which machine each exercise uses at this gym."
+  exerciseMachines: [GymExerciseMachine!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+enum GymUnit {
+  KG
+  LB
+}
+
+type GymPlate {
+  size: Float!
+  "Pairs available; null means plenty."
+  pairs: Int
+}
+
+"Equipment with its own weight steps (barbells use the bar and plates instead)."
+enum GymEquipment {
+  DUMBBELL
+  KETTLEBELL
+  MACHINE
+  CABLE
+  "Plates held on their own: plate raises, carries."
+  PLATE
+  OTHER
+}
+
+type GymWeightSteps {
+  equipment: GymEquipment!
+  steps: GymSteps!
+}
+
+"""
+Every weight you can pick: from \`min\` to \`max\`, going up by each tier's \`step\` until its
+\`upTo\`. Dumbbells that go 5, 7.5 … 30, then 35 … 150 are
+{ min: 5, max: 150, tiers: [{ step: 2.5, upTo: 30 }, { step: 5 }] }.
+"""
+type GymSteps {
+  min: Float!
+  "null: no limit."
+  max: Float
+  tiers: [GymStepTier!]!
+}
+
+type GymStepTier {
+  step: Float!
+  "This step applies below this weight; null on the last tier."
+  upTo: Float
+}
+
+enum GymMachineKind {
+  "Plates on a sled, arm or bar with a starting weight."
+  PLATE_LOADED
+  "A pin-selected weight stack."
+  STACK
+}
+
+type GymMachine {
+  id: ID!
+  title: String!
+  kind: GymMachineKind!
+  "Plate-loaded: what it weighs empty. It counts toward the weight you log."
+  startingWeight: Float
+  "Plate-loaded: 2 when plates go on both sides, 1 for one side or a single peg."
+  sides: Int
+  "Plate-loaded: the most it takes, when limited."
+  maxWeight: Float
+  "Stack: its steps."
+  steps: GymSteps
+}
+
+type GymExerciseMachine {
+  exerciseId: ID!
+  machineId: ID!
+}
+
+type GymPage {
+  page: Int!
+  pageCount: Int!
+  totalCount: Int!
+  items: [Gym!]!
+}
+
+input GymInput {
+  title: String
+  index: Int
+  "Changing it keeps the numbers as they are; send new ones to match."
+  unit: GymUnit
+  barWeight: Float
+  plates: [GymPlateInput!]
+  weightSteps: [GymWeightStepsInput!]
+  "Give a machine's id to keep it (and the exercises using it); leave it out for a new one."
+  machines: [GymMachineInput!]
+  exerciseMachines: [GymExerciseMachineInput!]
+}
+
+input GymPlateInput {
+  size: Float!
+  pairs: Int
+}
+
+input GymWeightStepsInput {
+  equipment: GymEquipment!
+  steps: GymStepsInput!
+}
+
+input GymStepsInput {
+  min: Float!
+  max: Float
+  tiers: [GymStepTierInput!]!
+}
+
+input GymStepTierInput {
+  step: Float!
+  upTo: Float
+}
+
+input GymMachineInput {
+  id: ID
+  title: String!
+  kind: GymMachineKind!
+  startingWeight: Float
+  sides: Int
+  maxWeight: Float
+  "Stack machines: required."
+  steps: GymStepsInput
+}
+
+input GymExerciseMachineInput {
+  exerciseId: ID!
+  "One of the gym's machines."
+  machineId: ID!
+}
+
 # ---------------------------------------------------------------- exercises
 
 type Exercise {
@@ -508,6 +671,11 @@ input ExerciseFilter {
   muscleGroup: MuscleGroup
   "true for only your custom exercises, false for only the built-in library."
   isCustom: Boolean
+}
+
+input GymFilter {
+  "Matches the title."
+  search: String
 }
 
 input BodyMeasurementFilter {

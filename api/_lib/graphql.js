@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { buildSchema, execute, GraphQLError, Kind, parse, specifiedRules, validate } from 'graphql';
 import { typeDefs } from './schema.js';
 import {
-  exerciseIn, exerciseOut, filterIn, folderIn, folderOut, isUuid, measurementIn, measurementOut, notFound,
+  exerciseIn, exerciseOut, filterIn, folderIn, folderOut, gymIn, gymOut, isUuid, measurementIn, measurementOut, notFound,
   routineIn, routineOut, userError, workoutIn, workoutOut,
 } from './shape.js';
 
@@ -188,6 +188,30 @@ const root = {
     if (!current) throw notFound('exercise');
     if (current.owner_id == null) throw userError('built-in exercises cannot be changed', 'FORBIDDEN');
     return exerciseOut(await call('api_save_exercise', { uid, e: exerciseIn(input, id) }));
+  },
+
+  // ---- gyms
+  gyms: async (a, { uid, call }) => {
+    const p = paging(a);
+    return pageOf(p, await call('api_gyms', { uid, p_offset: p.offset, p_limit: p.size, p_filter: filterIn(a.filter) }), gymOut);
+  },
+  gym: async ({ id }, { uid, call }) => {
+    if (!isUuid(id)) return null;
+    const g = await call('api_gym', { uid, gid: id });
+    return g && gymOut(g);
+  },
+  createGym: async ({ input }, { uid, call }) => {
+    if (input.title == null) throw userError('title is required');
+    return gymOut(await call('api_save_gym', { uid, g: gymIn(input, randomUUID(), null, randomUUID) }));
+  },
+  updateGym: async ({ id, input }, { uid, call }) => {
+    const current = isUuid(id) ? await call('api_gym', { uid, gid: id }) : null;
+    if (!current) throw notFound('gym');
+    return gymOut(await call('api_save_gym', { uid, g: gymIn(input, id, current, randomUUID) }));
+  },
+  deleteGym: async ({ id }, { uid, call }) => {
+    if (!isUuid(id) || !(await call('api_delete_gym', { uid, gid: id }))) throw notFound('gym');
+    return true;
   },
 
   // ---- measurements

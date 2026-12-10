@@ -281,6 +281,57 @@ ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBody
   r = await gql(`{ routineFolder(id: "${folder}") { archivedAt } }`); ok(r.body.data.routineFolder.archivedAt === null, 'a folder in use has no archivedAt');
 }
 
+// ---- gyms
+{
+  const G = `id title index unit barWeight plates { size pairs } weightSteps { equipment steps { min max tiers { step upTo } } }
+    machines { id title kind startingWeight sides maxWeight steps { min max tiers { step upTo } } } exerciseMachines { exerciseId machineId }`;
+  let r = await gql(`mutation { createGym(input: { title: "Main" }) { ${G} } }`);
+  const g = r.body.data?.createGym;
+  ok(g && g.unit === 'LB' && g.barWeight === 45 && g.plates.map((p) => p.size).join() === '45,35,25,10,5,2.5' && g.weightSteps.length === 0, 'createGym fills in the defaults ' + JSON.stringify(r.body.errors ?? ''));
+  r = await gql(`mutation($i: GymInput!) { updateGym(id: "${g.id}", input: $i) { ${G} } }`, { i: {
+    plates: [{ size: 2.5 }, { size: 45, pairs: 6 }],
+    weightSteps: [{ equipment: 'DUMBBELL', steps: { min: 5, max: 150, tiers: [{ step: 5 }, { step: 2.5, upTo: 30 }] } }],
+    machines: [{ title: 'Leg press #2', kind: 'PLATE_LOADED', startingWeight: 118 }, { title: 'Pec deck', kind: 'STACK', steps: { min: 15, max: 225, tiers: [{ step: 15 }] } }],
+  } });
+  const u = r.body.data?.updateGym;
+  ok(u && u.title === 'Main' && u.barWeight === 45, 'updateGym keeps what it isn’t sent ' + JSON.stringify(r.body.errors ?? ''));
+  ok(u && u.plates[0].size === 45 && u.plates[0].pairs === 6 && u.plates[1].pairs === null, 'plates sorted, pairs optional');
+  ok(u && JSON.stringify(u.weightSteps[0]) === JSON.stringify({ equipment: 'DUMBBELL', steps: { min: 5, max: 150, tiers: [{ step: 2.5, upTo: 30 }, { step: 5, upTo: null }] } }), 'tiers sorted; the last one is open');
+  const [lp, deck] = u?.machines ?? [];
+  ok(lp?.kind === 'PLATE_LOADED' && lp.startingWeight === 118 && lp.sides === 2 && lp.steps === null && deck?.kind === 'STACK' && deck.steps.max === 225 && deck.startingWeight === null, 'machines both kinds');
+  r = await gql(`mutation { updateGym(id: "${g.id}", input: { exerciseMachines: [{ exerciseId: "leg-press-machine", machineId: "${lp.id}" }] }) { machines { id } exerciseMachines { exerciseId machineId } } }`);
+  ok(r.body.data?.updateGym.machines.length === 2 && r.body.data.updateGym.exerciseMachines[0].machineId === lp.id, 'assign a machine to an exercise');
+  // Replacing the machines without the leg press drops its exercise.
+  r = await gql(`mutation { updateGym(id: "${g.id}", input: { machines: [{ id: "${deck.id}", title: "Pec deck", kind: STACK, steps: { min: 15, tiers: [{ step: 15 }] } }] }) { machines { id title } exerciseMachines { exerciseId } } }`);
+  ok(r.body.data?.updateGym.machines[0].id === deck.id && r.body.data.updateGym.exerciseMachines.length === 0, 'kept machines keep their ids; removed ones free their exercises');
+  // The app reads the same config.
+  const row = await rpc('api_gym', { uid: A, gid: g.id });
+  ok(row.config.steps.dumbbell.tiers[0].upTo === 30 && row.config.machines[0].kind === 'stack' && row.config.unit === 'lbs', 'stored in the shape the app syncs');
+  for (const [input, what] of [
+    ['{ exerciseMachines: [{ exerciseId: "x", machineId: "00000000-0000-0000-0000-000000000000" }] }', 'unknown machine'],
+    ['{ weightSteps: [{ equipment: CABLE, steps: { min: 10, max: 5, tiers: [{ step: 5 }] } }] }', 'max below min'],
+    ['{ weightSteps: [{ equipment: CABLE, steps: { min: 0, tiers: [{ step: 5 }, { step: 10 }] } }] }', 'two open-ended tiers'],
+    ['{ machines: [{ title: "Stack", kind: STACK }] }', 'stack without steps'],
+    ['{ machines: [{ title: "Sled", kind: PLATE_LOADED, sides: 3 }] }', 'sides 3'],
+    ['{ plates: [{ size: 45, pairs: 1.5 }] }', 'half a pair'],
+    ['{ title: "" }', 'empty title'],
+  ]) {
+    r = await gql(`mutation { updateGym(id: "${g.id}", input: ${input}) { id } }`);
+    ok(r.body.errors?.length && !r.body.data?.updateGym, 'rejects ' + what);
+  }
+  r = await gql(`mutation { createGym(input: { title: "Home", unit: KG, index: 1 }) { unit barWeight plates { size } } }`);
+  ok(r.body.data?.createGym.unit === 'KG' && r.body.data.createGym.barWeight === 20 && r.body.data.createGym.plates.length === 7, 'kg defaults');
+  r = await gql(`mutation { createGym(input: { index: 2 }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'createGym needs a title');
+  r = await gql('{ gyms { totalCount items { title } } }'); ok(r.body.data?.gyms.totalCount === 2 && r.body.data.gyms.items.map((x) => x.title).join() === 'Main,Home', 'gyms in order');
+  r = await gql('{ gyms(filter: { search: "hom" }) { totalCount } }'); ok(r.body.data?.gyms.totalCount === 1, 'gym search');
+  r = await gql('{ gyms { totalCount } }', undefined, { key: keyB }); ok(r.body.data?.gyms.totalCount === 0, "B doesn't see A's gyms");
+  r = await gql(`{ gym(id: "${g.id}") { id } }`, undefined, { key: keyB }); ok(r.body.data?.gym === null, "B can't read A's gym");
+  r = await gql(`mutation { updateGym(id: "${g.id}", input: { title: "Mine" }) { id } }`, undefined, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't change A's gym");
+  r = await gql(`mutation { deleteGym(id: "${g.id}") }`, undefined, { key: keyB }); ok(code(r) === 'NOT_FOUND', "B can't delete A's gym");
+  r = await gql(`mutation { deleteGym(id: "${g.id}") }`); ok(r.body.data?.deleteGym === true, 'deleteGym');
+  r = await gql(`{ gym(id: "${g.id}") { id } }`); ok(r.body.data?.gym === null, 'a deleted gym is gone');
+}
+
 // ---- errors never leak internals
 const leaky = createHandler({ rpc: async (fn, args) => { if (fn === 'api_workouts') throw new Error('connection to 10.0.0.5 refused'); return rpc(fn, args); }, log: () => {} });
 r = await (async () => { const res = await leaky(new Request('https://ironwood.test/api/graphql', { method: 'POST', headers: { 'content-type': 'application/json', 'api-key': keyA }, body: JSON.stringify({ query: '{ workoutCount }' }) })); return { body: await res.json() }; })();
@@ -330,3 +381,4 @@ const left = (await db.query(`select
   (select count(*) from api_keys where user_id = $1) + (select count(*) from profiles where id = $1) as n`, [A])).rows[0].n;
 ok(Number(left) === 0, 'deleting the user removes all their data');
 ok(logged.length === 0, 'no unexpected server errors were logged' + (logged.length ? ': ' + logged.map(String).join('; ') : ''));
+
