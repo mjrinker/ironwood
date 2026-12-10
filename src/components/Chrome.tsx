@@ -48,31 +48,36 @@ export function RestWatcher() {
 }
 
 export function RestBar() {
-  const { rest, effort, adjustRest, stopRest } = useActive();
+  const { rest, effort, adjustRest, stopRest, startRest, askEffort } = useActive();
   useTick(250, !!rest);
   if (!rest && !effort) return null;
   const left = rest ? Math.max(0, (rest.endsAt - Date.now()) / 1000) : 0;
   const pct = rest ? Math.min(100, (left / rest.total) * 100) : 0;
+  // The timer row stays while the rating is up, even once the rest is over (or there was none).
   return (
     <div className="rest-bar">
       <div className="track">
         <div className="fill" style={{ width: pct + '%' }} />
       </div>
       <EffortPrompt />
-      {rest && (
       <div className="row">
-        <button className="adj" onClick={() => adjustRest(-15)}>
+        <button className="adj" disabled={!rest} onClick={() => adjustRest(-15)}>
           -15
         </button>
-        <button className="adj" onClick={() => adjustRest(15)}>
+        <button className="adj" onClick={() => (rest ? adjustRest(15) : startRest(15))}>
           +15
         </button>
-        <div className="time">{fmtClock(Math.ceil(left))}</div>
-        <button className="skip" onClick={stopRest}>
-          Skip
-        </button>
+        <div className={'time' + (rest ? '' : ' over')}>{fmtClock(Math.ceil(left))}</div>
+        {rest ? (
+          <button className="skip" onClick={stopRest}>
+            Skip
+          </button>
+        ) : (
+          <button className="skip" onClick={() => askEffort(null)}>
+            Close
+          </button>
+        )}
       </div>
-      )}
     </div>
   );
 }

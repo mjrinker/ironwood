@@ -2124,3 +2124,9 @@ pre.code.result {
 .effort-actions .btn {
   flex: 1;
 }
+.rest-bar .time.over {
+  color: var(--text-2);
+}
+.rest-bar .adj:disabled {
+  opacity: 0.4;
+}
