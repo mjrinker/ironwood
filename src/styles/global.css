@@ -1989,27 +1989,6 @@ pre.code.result {
   color: var(--accent-text);
   text-align: left;
 }
-.rule-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.rule-sec {
-  margin-bottom: -6px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-.rule-note {
-  font-size: 13px;
-  color: var(--text-2);
-}
-.chips.wrap {
-  flex-wrap: wrap;
-  overflow: visible;
-}
 .myo-row {
   display: flex;
   flex-wrap: wrap;
@@ -2129,4 +2108,114 @@ pre.code.result {
 }
 .rest-bar .adj:disabled {
   opacity: 0.4;
+}
+
+/* ---- weight rule / myo-reps pickers */
+.rule-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 16px 20px;
+}
+.rule-card,
+.rule-none {
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 14px;
+}
+.rule-card header {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  color: var(--accent-text);
+}
+.rule-card header > div {
+  color: var(--text);
+}
+.rule-card-t {
+  font-size: 16px;
+  font-weight: 600;
+}
+.rule-card-s {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rule-none {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.rule-none.on {
+  border-color: var(--accent);
+}
+.rule-radio {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong, var(--text-3));
+  color: var(--on-accent);
+}
+.rule-none.on .rule-radio {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.rule-row + .rule-row {
+  margin-top: 12px;
+}
+.rule-row-l {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.rule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+}
+.rule-opt {
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--bg-3);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rule-opt.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.rule-grid .rule-opt:only-child {
+  grid-column: 1 / -1;
+}
+.rule-note {
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 0 4px;
+}
+.rule-done {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* An action-sheet row with an icon shows its value on the right. */
+.sheet-item .val {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.rule-none .grow {
+  flex: 1;
 }

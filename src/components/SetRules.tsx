@@ -25,62 +25,87 @@ function askNumber(message: string, min: number, max: number): number | null {
   return n;
 }
 
-export function LoadPicker({ value, unit, first, onPick }: { value?: LoadRule; unit: WeightUnit; first: boolean; onPick: (r: LoadRule | undefined) => void }) {
-  const chip = (r: LoadRule, label = loadLabel(r, unit)) => (
-    <button key={label} className={'chip' + (same(r, value) ? ' on' : '')} onClick={() => onPick(r)}>
-      {label}
+/** A titled group of options. */
+function Card({ icon, title, sub, children }: { icon: Parameters<typeof Icon>[0]['name']; title: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <section className="rule-card">
+      <header>
+        <Icon name={icon} size={18} />
+        <div>
+          <div className="rule-card-t">{title}</div>
+          {sub && <div className="rule-card-s">{sub}</div>}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** One row of options with a small label on the left. */
+function OptRow({ label, cols, children }: { label?: string; cols?: number; children: React.ReactNode }) {
+  return (
+    <div className="rule-row">
+      {label && <div className="rule-row-l">{label}</div>}
+      <div className="rule-grid" style={cols ? { gridTemplateColumns: `repeat(${cols}, 1fr)` } : undefined}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The "none" choice at the top: a full-width option with a check when chosen. */
+function NoneOption({ on, label, sub, onClick }: { on: boolean; label: string; sub: string; onClick: () => void }) {
+  return (
+    <button className={'rule-none' + (on ? ' on' : '')} onClick={onClick}>
+      <div className="grow">
+        <div className="rule-card-t">{label}</div>
+        <div className="rule-card-s">{sub}</div>
+      </div>
+      <span className="rule-radio">{on && <Icon name="check" size={14} stroke={3} />}</span>
     </button>
   );
+}
+
+const opt = (on: boolean, label: React.ReactNode, onClick: () => void, key: string | number) => (
+  <button key={key} className={'rule-opt' + (on ? ' on' : '')} onClick={onClick}>
+    {label}
+  </button>
+);
+
+export function LoadPicker({ value, unit, first, onPick }: { value?: LoadRule; unit: WeightUnit; first: boolean; onPick: (r: LoadRule | undefined) => void }) {
+  const chip = (r: LoadRule, label = loadLabel(r, unit)) => opt(same(r, value), label, () => onPick(r), label);
   const toKg = (v: number) => (unit === 'kg' ? v : v * KG_PER_LB);
+  const u = unit === 'kg' ? 'kg' : 'lb';
   const customPct = value?.mode === 'percent' && !PERCENTS.includes(value.value);
   const customAmt = value?.mode === 'delta' && !AMOUNTS[unit].some((a) => Math.abs(toKg(a) - value.value) < 1e-6);
   return (
     <div className="rule-picker">
-      <div className="picker-list">
-        <button className={!value ? 'on' : ''} onClick={() => onPick(undefined)}>
-          Fixed weight
-        </button>
-      </div>
+      <NoneOption on={!value} label="Fixed weight" sub="Use the weight typed in for this set" onClick={() => onPick(undefined)} />
       {first ? (
-        <div className="rule-note">The first set can't follow a set before it; use a fixed weight or an effort.</div>
+        <div className="rule-note">The first set has no set before it, so it uses a fixed weight or an effort target.</div>
       ) : (
-        <>
-          <div className="rule-sec">From the set before</div>
-          <div className="chips wrap">
-            {chip({ mode: 'same' }, 'Same weight')}
+        <Card icon="swap" title="From the set before" sub="Fills in as you go, rounded to your weight steps">
+          <OptRow>{chip({ mode: 'same' }, 'Same weight')}</OptRow>
+          <OptRow label="Percent">
             {PERCENTS.map((p) => chip({ mode: 'percent', value: p }))}
-            <button
-              className={'chip' + (customPct ? ' on' : '')}
-              onClick={() => {
-                const n = askNumber('Change by what percent? Use a minus sign to go down (e.g. 15 or -20).', -95, 500);
-                if (n != null) onPick({ mode: 'percent', value: n });
-              }}
-            >
-              {customPct ? loadLabel(value!, unit) : 'Other %…'}
-            </button>
-          </div>
-          <div className="chips wrap">
+            {opt(customPct, customPct ? loadLabel(value!, unit) : 'Other…', () => {
+              const n = askNumber('Change by what percent? Use a minus sign to go down (e.g. 15 or -20).', -95, 500);
+              if (n != null) onPick({ mode: 'percent', value: n });
+            }, 'pct')}
+          </OptRow>
+          <OptRow label={u === 'kg' ? 'Kilograms' : 'Pounds'} cols={3}>
             {AMOUNTS[unit].map((a) => chip({ mode: 'delta', value: toKg(a) }))}
-            <button
-              className={'chip' + (customAmt ? ' on' : '')}
-              onClick={() => {
-                const n = askNumber(`Change by how many ${unit === 'kg' ? 'kg' : 'lb'}? Use a minus sign to go down.`, -1000, 1000);
-                if (n != null) onPick({ mode: 'delta', value: toKg(n) });
-              }}
-            >
-              {customAmt ? loadLabel(value!, unit) : `Other ${unit === 'kg' ? 'kg' : 'lb'}…`}
-            </button>
-          </div>
-        </>
+            {opt(customAmt, customAmt ? loadLabel(value!, unit) : 'Other…', () => {
+              const n = askNumber(`Change by how many ${u}? Use a minus sign to go down.`, -1000, 1000);
+              if (n != null) onPick({ mode: 'delta', value: toKg(n) });
+            }, 'amt')}
+          </OptRow>
+        </Card>
       )}
-      <div className="rule-sec">By effort: RPE</div>
-      <div className="chips wrap">{RPES.map((v) => chip({ mode: 'rpe', value: v }))}</div>
-      <div className="rule-sec">By effort: reps left in the tank</div>
-      <div className="chips wrap">{RIRS.map((v) => chip({ mode: 'rir', value: v }, `${v} left`))}</div>
-      <div className="rule-note">
-        Rules from the set before fill in the weight as you go, rounded to your equipment's steps (Settings › Weight Steps). Effort rules show as a reminder; any
-        weight you set is the suggestion.
-      </div>
+      <Card icon="bolt" title="By effort" sub="Rate your sets and the weight is worked out for you">
+        <OptRow label="RPE">{RPES.map((v) => chip({ mode: 'rpe', value: v }, String(v)))}</OptRow>
+        <OptRow label="Reps left in the tank" cols={6}>{RIRS.map((v) => chip({ mode: 'rir', value: v }, String(v)))}</OptRow>
+      </Card>
     </div>
   );
 }
@@ -89,41 +114,25 @@ export function MyoPicker({ value, onPick }: { value?: MyoRule; onPick: (m: MyoR
   const mini = value?.kind === 'mini' ? value : undefined;
   return (
     <div className="rule-picker">
-      <div className="picker-list">
-        <button className={!value ? 'on' : ''} onClick={() => onPick(undefined)}>
-          No myo-reps
-        </button>
-      </div>
-      <div className="rule-sec">Mini-sets after the main set (~15 s rest each)</div>
-      <div className="chips wrap">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} className={'chip' + (mini?.count === n ? ' on' : '')} onClick={() => onPick({ kind: 'mini', count: n, ...(mini?.reps ? { reps: mini.reps } : {}) })}>
-            {n} mini-set{n > 1 ? 's' : ''}
-          </button>
-        ))}
-      </div>
-      {mini && (
-        <div className="chips wrap">
-          {[undefined, 3, 4, 5, 6].map((r) => (
-            <button key={r ?? 0} className={'chip' + (mini.reps === r ? ' on' : '')} onClick={() => onPick({ kind: 'mini', count: mini.count, ...(r ? { reps: r } : {}) })}>
-              {r ? `${r} reps each` : 'As many as you can'}
+      <NoneOption on={!value} label="No myo-reps" sub="Just the set" onClick={() => onPick(undefined)} />
+      <Card icon="bolt" title="Mini-sets" sub="Short sets after the main one, ~15 s rest between">
+        <OptRow label="How many" cols={5}>
+          {[1, 2, 3, 4, 5].map((n) => opt(mini?.count === n, n, () => onPick({ kind: 'mini', count: n, ...(mini?.reps ? { reps: mini.reps } : {}) }), n))}
+        </OptRow>
+        {mini && (
+          <>
+            <OptRow label="Reps in each" cols={5}>
+              {[undefined, 3, 4, 5, 6].map((r) => opt(mini.reps === r, r ?? 'Max', () => onPick({ kind: 'mini', count: mini.count, ...(r ? { reps: r } : {}) }), r ?? 0))}
+            </OptRow>
+            <button className="btn primary rule-done" onClick={() => onPick(mini, true)}>
+              Done
             </button>
-          ))}
-        </div>
-      )}
-      {mini && (
-        <button className="btn primary" onClick={() => onPick(mini, true)}>
-          Done
-        </button>
-      )}
-      <div className="rule-sec">Extra reps after a short pause</div>
-      <div className="chips wrap">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} className={'chip' + (value?.kind === 'extra' && value.count === n ? ' on' : '')} onClick={() => onPick({ kind: 'extra', count: n })}>
-            +{n} rep{n > 1 ? 's' : ''}
-          </button>
-        ))}
-      </div>
+          </>
+        )}
+      </Card>
+      <Card icon="plus" title="Extra reps" sub="A few more reps after a short pause">
+        <OptRow cols={5}>{[1, 2, 3, 4, 5].map((n) => opt(value?.kind === 'extra' && value.count === n, `+${n}`, () => onPick({ kind: 'extra', count: n }), n))}</OptRow>
+      </Card>
     </div>
   );
 }

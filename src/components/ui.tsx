@@ -120,8 +120,9 @@ export function GlobalUI() {
                 }}
               >
                 {a.icon && <Icon name={a.icon} />}
-                {a.tag !== undefined && <span className="tag">{a.tag}</span>}
+                {a.tag !== undefined && !a.icon && <span className="tag">{a.tag}</span>}
                 {a.label}
+                {a.tag !== undefined && a.icon && <span className="val">{a.tag}</span>}
               </button>
             ))}
           </div>
