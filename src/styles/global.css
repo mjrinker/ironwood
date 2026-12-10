@@ -981,6 +981,7 @@ textarea.field {
 .alert p {
   color: var(--text-2);
   font-size: 14px;
+  white-space: pre-line;
   margin: 0 0 16px;
 }
 .alert .stack > * + * {

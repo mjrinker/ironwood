@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { actionSheet, ask, confirmDanger, toast } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap } from '../lib/hooks';
+import { conversionChanges, planConversion } from '../lib/convert';
 import { freshIds } from '../lib/ops';
 import { changedWeeks, clampVariants, currentWeek, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS } from '../lib/program';
 import { startWorkout } from '../lib/start';
@@ -53,6 +54,40 @@ export function WorkoutTab() {
       'Starting a routine uses this week.',
     );
 
+  // A folder of day-by-day routines ("Day 12 (Upper 2)") becomes one routine per day of the split,
+  // with week changes. Either in place, or as a copy next to the original.
+  const convert = async (f: Folder) => {
+    const inside = routines.filter((r) => r.folderId === f.id);
+    const workouts = await db.workouts.toArray();
+    const plan = planConversion(inside, workouts);
+    const kept = plan.groups.length + plan.unmatched.length;
+    const names = plan.groups.map((g) => g.label).join(', ');
+    const lines = [
+      `${inside.length} routines become ${kept} over ${plan.weeks} weeks: ${names}${plan.unmatched.length ? `, plus ${plan.unmatched.map((r) => r.name).join(', ')} as is` : ''}.`,
+      plan.duplicates.length ? `Left out as repeats: ${plan.duplicates.map((r) => r.name).join(', ')}.` : '',
+      plan.currentWeek > 1 ? `Your history puts you in week ${plan.currentWeek}.` : '',
+      'Replace swaps the folder for the program and moves your logged workouts to the new routines. Keep Original adds the program as a new folder.',
+    ];
+    const mode = await ask(`Convert ${f.name}?`, lines.filter(Boolean).join('\n\n'), [
+      { label: 'Replace Folder', kind: 'danger', value: 'replace' },
+      { label: 'Keep Original, Make Copy', kind: 'primary', value: 'copy' },
+      { label: 'Cancel', kind: 'secondary', value: 'cancel' },
+    ]);
+    if (mode !== 'replace' && mode !== 'copy') return;
+    const c = conversionChanges(f, inside, workouts, plan, mode, folders.length);
+    await db.transaction('rw', db.folders, db.routines, db.workouts, async () => {
+      if (mode === 'replace') {
+        await db.folders.update(f.id, { weeks: c.program.weeks, currentWeek: c.program.currentWeek });
+        await db.routines.bulkDelete(c.removed);
+        for (const w of c.relinked) await db.workouts.update(w.id, { routineId: w.routineId, programWeek: w.programWeek });
+      } else {
+        await db.folders.add(c.program);
+      }
+      await db.routines.bulkAdd(c.routines);
+    });
+    toast(mode === 'replace' ? `${f.name} is now a ${plan.weeks}-week program` : `Made ${c.program.name}`);
+  };
+
   const programItems = (f: Folder) =>
     isProgram(f)
       ? [
@@ -83,6 +118,9 @@ export function WorkoutTab() {
           },
         ]
       : [
+          ...(planConversion(routines.filter((r) => r.folderId === f.id), []).weeks > 1
+            ? [{ label: 'Convert to Program', icon: 'calendar' as const, onClick: () => convert(f) }]
+            : []),
           {
             label: 'Make Program',
             icon: 'calendar' as const,
