@@ -175,7 +175,11 @@ export function NumInput({
   decimals = true,
   className = 'cell-input',
   clock,
+  enterKeyHint,
+  onEnter,
 }: {
+  enterKeyHint?: 'next' | 'done';
+  onEnter?: (el: HTMLInputElement) => void;
   value: number | undefined;
   onChange: (v: number | undefined) => void;
   placeholder?: string;
@@ -196,6 +200,15 @@ export function NumInput({
       inputMode={clock ? 'numeric' : decimals ? 'decimal' : 'numeric'}
       value={raw}
       placeholder={placeholder}
+      enterKeyHint={enterKeyHint}
+      onKeyDown={
+        onEnter &&
+        ((e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          onEnter(e.currentTarget);
+        })
+      }
       onFocus={(e) => {
         focused.current = true;
         e.currentTarget.select();

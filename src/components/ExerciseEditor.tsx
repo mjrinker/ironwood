@@ -12,7 +12,7 @@ import { useSettings } from '../store/settings';
 import type { Exercise, LoadRule, MyoRule, SetType, Workout, WorkoutExercise, WSet } from '../types';
 import { ExercisePicker } from './ExercisePicker';
 import { LoadPicker, MyoInputs, MyoPicker, RangePicker } from './SetRules';
-import { isWorking } from '../lib/progression';
+import { isWorking, normalRange } from '../lib/progression';
 import { Icon } from './Icon';
 import { actionSheet, ExAvatar, NumInput, Sheet, toast } from './ui';
 
@@ -387,12 +387,28 @@ function SetTable({
   }, [mode, history, before, ex.id, ex.type]);
 
   // Routines: reps are a fixed count or a range (min–max), switched per exercise.
+  // Switching to fixed tucks each set's top away so switching back restores it.
   const [rangeOn, setRangeOn] = useState(() => we.sets.some((s) => s.repsMax != null));
+  const stash = useRef(new Map<string, number>());
   const rangeMode = mode === 'routine' && fields.includes('reps') && (rangeOn || we.sets.some((s) => s.repsMax != null));
   const setRepsMode = (range: boolean) => {
+    if (range === rangeMode) return;
     setRangeOn(range);
-    if (!range) onChange(we.sets.map(({ repsMax: _m, ...s }) => s));
+    if (range) {
+      onChange(we.sets.map((s) => (s.repsMax == null && stash.current.has(s.id) ? normalRange({ ...s, repsMax: stash.current.get(s.id) }) : s)));
+    } else {
+      for (const s of we.sets) if (s.repsMax != null) stash.current.set(s.id, s.repsMax);
+      onChange(we.sets.map(({ repsMax: _m, ...s }) => s));
+    }
   };
+  const repsMenu = () =>
+    actionSheet(
+      [
+        { label: 'Fixed Reps', icon: 'list', tag: !rangeMode ? <Icon name="check" size={16} stroke={2.6} /> : undefined, onClick: () => setRepsMode(false) },
+        { label: 'Rep Range', icon: 'swap', tag: rangeMode ? <Icon name="check" size={16} stroke={2.6} /> : undefined, onClick: () => setRepsMode(true) },
+      ],
+      'Reps',
+    );
   const cols = `34px minmax(0,1fr) ${fields.map((f) => (fields.length === 1 || (f === 'reps' && rangeMode) ? '96px' : '66px')).join(' ')}${showCheck ? ' 34px' : ''}`;
 
   const label = (f: Field) =>
@@ -512,21 +528,18 @@ function SetTable({
 
   return (
     <div>
-      {mode === 'routine' && fields.includes('reps') && (
-        <div className="seg reps-mode" role="tablist" aria-label="Reps">
-          <button role="tab" aria-selected={!rangeMode} className={rangeMode ? '' : 'on'} onClick={() => setRepsMode(false)}>
-            Fixed reps
-          </button>
-          <button role="tab" aria-selected={rangeMode} className={rangeMode ? 'on' : ''} onClick={() => setRepsMode(true)}>
-            Rep range
-          </button>
-        </div>
-      )}
       <div className="set-grid set-head" style={{ gridTemplateColumns: cols }}>
         <div>Set</div>
         <div className="prev">Previous</div>
         {fields.map((f) => (
-          <div key={f}>{label(f)}</div>
+          mode === 'routine' && f === 'reps' ? (
+            <button key={f} className="head-pick" onClick={repsMenu}>
+              {rangeMode ? 'Rep Range' : 'Reps'}
+              <Icon name="down" size={13} stroke={2.6} />
+            </button>
+          ) : (
+            <div key={f}>{label(f)}</div>
+          )
         ))}
         {showCheck && (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -557,13 +570,24 @@ function SetTable({
               </button>
               {fields.map((f) =>
                 f === 'reps' && rangeMode ? (
-                  <div key={f} className="range-pair">
-                    <NumInput value={s.reps} decimals={false} placeholder="min" onChange={(v) => patchSet(i, (x) => ({ ...x, reps: v }))} />
-                    <span>–</span>
+                  <div key={f} className="range-box">
+                    <NumInput
+                      value={s.reps}
+                      decimals={false}
+                      placeholder="min"
+                      className="range-in"
+                      enterKeyHint="next"
+                      onEnter={focusNext}
+                      onChange={(v) => patchSet(i, (x) => ({ ...x, reps: v }))}
+                    />
+                    <span aria-hidden>–</span>
                     <NumInput
                       value={s.repsMax}
                       decimals={false}
                       placeholder="max"
+                      className="range-in"
+                      enterKeyHint="next"
+                      onEnter={focusNext}
                       onChange={(v) =>
                         patchSet(i, (x) => {
                           const { repsMax: _m, ...rest } = x;
@@ -707,4 +731,12 @@ function SwipeRow({ children, onDelete }: { children: React.ReactNode; onDelete:
       <div style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : 'transform .2s' }}>{children}</div>
     </div>
   );
+}
+
+/** Enter / the keyboard's Next key moves on to the next set input, like Tab. */
+function focusNext(el: HTMLInputElement) {
+  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input.cell-input, input.range-in'));
+  const next = all[all.indexOf(el) + 1];
+  if (next) next.focus();
+  else el.blur();
 }
