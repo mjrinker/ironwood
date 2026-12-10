@@ -11,7 +11,8 @@ import { isRelative, loadLabel, loadSentence, myoSentence, suggestedWeights } fr
 import { useSettings } from '../store/settings';
 import type { Exercise, LoadRule, MyoRule, SetType, Workout, WorkoutExercise, WSet } from '../types';
 import { ExercisePicker } from './ExercisePicker';
-import { LoadPicker, MyoInputs, MyoPicker } from './SetRules';
+import { LoadPicker, MyoInputs, MyoPicker, RangePicker } from './SetRules';
+import { isWorking } from '../lib/progression';
 import { Icon } from './Icon';
 import { actionSheet, ExAvatar, NumInput, Sheet, toast } from './ui';
 
@@ -321,6 +322,18 @@ function SetTable({
   const [restIdx, setRestIdx] = useState<number | null>(null);
   const [loadIdx, setLoadIdx] = useState<number | null>(null);
   const [myoIdx, setMyoIdx] = useState<number | null>(null);
+  const [rangeIdx, setRangeIdx] = useState<number | null>(null);
+  /** Set (or clear) a rep range on one set, or on every working set of the exercise. */
+  const setRange = (i: number, min: number | undefined, max: number | undefined, all: boolean) => {
+    onChange(
+      we.sets.map((s, k) => {
+        if (all ? !isWorking(s) : k !== i) return s;
+        const { repsMax: _m, ...rest } = s;
+        return min == null ? rest : { ...rest, reps: min, ...(max != null && max > min ? { repsMax: max } : {}) };
+      }),
+    );
+    setRangeIdx(null);
+  };
 
   // A set's rules: on routine sets directly, on logged sets as the routine's target.
   const ruleOf = (s: WSet): LoadRule | undefined => (mode === 'routine' ? s.load : (s.target?.load ?? s.load));
@@ -458,6 +471,16 @@ function SetTable({
               },
             ]
           : []),
+        ...(fields.includes('reps') && mode === 'routine'
+          ? [
+              {
+                label: 'Rep Range',
+                icon: 'sort' as const,
+                tag: <span className="muted">{we.sets[i].repsMax != null ? `${we.sets[i].reps ?? '?'}–${we.sets[i].repsMax}` : 'None'}</span>,
+                onClick: () => setRangeIdx(i),
+              },
+            ]
+          : []),
         ...(fields.includes('reps')
           ? [
               {
@@ -515,16 +538,28 @@ function SetTable({
               >
                 {p ? fmtSet(p, ex.type, settings) : '—'}
               </button>
-              {fields.map((f) => (
-                <FieldInput
-                  key={f}
-                  field={f}
-                  value={s[f]}
-                  placeholder={placeholderFor(s, p, f)}
-                  hint={f === 'weight' && ruleOf(s) ? loadLabel(ruleOf(s)!, settings.weightUnit) : undefined}
-                  onChange={(v) => setField(i, f, v)}
-                />
-              ))}
+              {fields.map((f) =>
+                f === 'reps' && mode === 'routine' && s.repsMax != null ? (
+                  <button key={f} className="cell-input range-cell" onClick={() => setRangeIdx(i)} aria-label={`Rep range for set ${i + 1}`}>
+                    {s.reps ?? '?'}–{s.repsMax}
+                  </button>
+                ) : (
+                  <FieldInput
+                    key={f}
+                    field={f}
+                    value={s[f]}
+                    placeholder={placeholderFor(s, p, f)}
+                    hint={
+                      f === 'weight' && ruleOf(s)
+                        ? loadLabel(ruleOf(s)!, settings.weightUnit)
+                        : f === 'reps' && s.target?.repsMax != null
+                          ? `${s.target.reps ?? '?'}–${s.target.repsMax}`
+                          : undefined
+                    }
+                    onChange={(v) => setField(i, f, v)}
+                  />
+                ),
+              )}
               {showCheck && (
                 <button className={'chk' + (s.done ? ' on' : '')} onClick={() => toggleDone(i)} aria-label="Complete set">
                   <Icon name="check" size={18} stroke={2.8} />
@@ -566,6 +601,15 @@ function SetTable({
           <LoadPicker value={ruleOf(we.sets[loadIdx])} unit={settings.weightUnit} first={loadIdx === 0} onPick={(r) => setLoad(loadIdx, r)} />
         )}
       </Sheet>
+      <Sheet open={rangeIdx != null} onClose={() => setRangeIdx(null)} title="Rep Range">
+        {rangeIdx != null && (
+          <RangePicker
+            min={we.sets[rangeIdx]?.reps}
+            max={we.sets[rangeIdx]?.repsMax}
+            onPick={(min, max, all) => setRange(rangeIdx, min, max, all)}
+          />
+        )}
+      </Sheet>
       <Sheet open={myoIdx != null} onClose={() => setMyoIdx(null)} title="Myo-Reps">
         {myoIdx != null && <MyoPicker value={myoOf(we.sets[myoIdx])} onPick={(m, done) => setMyo(myoIdx, m, done)} />}
       </Sheet>
@@ -594,7 +638,7 @@ function FieldInput({ field, value, placeholder, hint, onChange }: { field: Fiel
   const { weightUnit, distanceUnit } = useSettings();
   if (field === 'duration')
     return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} />;
-  if (field === 'reps') return <NumInput value={value} onChange={onChange} decimals={false} placeholder={placeholder != null ? String(placeholder) : '0'} />;
+  if (field === 'reps') return <NumInput value={value} onChange={onChange} decimals={false} placeholder={hint ?? (placeholder != null ? String(placeholder) : '0')} />;
   const toD = field === 'weight' ? (v: number) => toDisplayWeight(v, weightUnit) : (v: number) => toDisplayDistance(v, distanceUnit);
   const fromD = field === 'weight' ? (v: number) => fromDisplayWeight(v, weightUnit) : (v: number) => fromDisplayDistance(v, distanceUnit);
   return (

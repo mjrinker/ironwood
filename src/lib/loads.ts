@@ -24,8 +24,8 @@ export const INCREMENT_LABELS: Record<IncrementKey, { label: string; hint: strin
 };
 
 const KG_PER_LB = 0.45359237;
-const toUnit = (kg: number, u: WeightUnit) => (u === 'kg' ? kg : kg / KG_PER_LB);
-const fromUnit = (v: number, u: WeightUnit) => (u === 'kg' ? v : v * KG_PER_LB);
+export const toUnit = (kg: number, u: WeightUnit) => (u === 'kg' ? kg : kg / KG_PER_LB);
+export const fromUnit = (v: number, u: WeightUnit) => (u === 'kg' ? v : v * KG_PER_LB);
 
 export function incrementKey(eq: Equipment): IncrementKey {
   switch (eq) {

@@ -1,10 +1,11 @@
 // "How hard was that?" after a set: a 1–10 scale in the rest card. The rating is saved as the set's
 // RPE, and when it means the next set's planned weight looks off, a suggestion takes its place.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fmtWeight } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { effortTip, isRelative, loadLabel, suggestedWeights, type EffortTip } from '../lib/loads';
+import { dropTip } from '../lib/progression';
 import { workingSetNumber } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
@@ -26,15 +27,53 @@ export function EffortPrompt() {
 
   const we = workout?.exercises.find((x) => x.id === effort?.exId);
   const idx = we?.sets.findIndex((s) => s.id === effort?.setId) ?? -1;
-  if (!effort || !we || idx < 0) return null;
-  const ex = exMap.get(we.exerciseId);
-  const done = we.sets[idx];
+  const ex = we ? exMap.get(we.exerciseId) : undefined;
   const unit = settings.weightUnit;
   const inc = settings.increments[unit];
+  // Progressive overload: a set under its rep range suggests a lighter next set first.
+  const [drop, setDrop] = useState(() => (workout?.progression && we && ex && idx >= 0 ? dropTip(we.sets, idx, ex, unit, inc) : undefined));
+  const nothingToAsk = !drop && !settings.askEffort;
+  useEffect(() => {
+    if (effort && nothingToAsk) askEffort(null);
+  }, [effort, nothingToAsk, askEffort]);
+  if (!effort || !we || idx < 0 || nothingToAsk) return null;
+  const done = we.sets[idx];
   const close = () => {
     setTip(null);
     askEffort(null);
   };
+
+  if (drop) {
+    const next = we.sets[drop.nextIndex];
+    const w = fmtWeight(drop.weight, unit);
+    const after = () => (settings.askEffort ? setDrop(undefined) : close());
+    return (
+      <div className="effort tip">
+        <span className="effort-badge drop">
+          <Icon name="down" size={18} stroke={2.6} />
+        </span>
+        <div className="grow">
+          {done.reps} reps is under your {drop.min}-rep minimum. Drop set {next.type === 'normal' ? workingSetNumber(we.sets, drop.nextIndex) : drop.nextIndex + 1} to <b>{w}</b>?
+        </div>
+        <div className="effort-actions">
+          <button
+            className="btn primary sm"
+            onClick={() => {
+              setExercises((list) =>
+                list.map((x) => (x.id === we.id ? { ...x, sets: x.sets.map((s) => (s.id === next.id && s.weight == null ? { ...s, weight: drop.weight } : s)) } : x)),
+              );
+              after();
+            }}
+          >
+            Use {w}
+          </button>
+          <button className="btn secondary sm" onClick={after}>
+            Keep
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const rate = (rating: number) => {
     const sets = we.sets.map((s) => (s.id === done.id ? { ...s, rpe: rating } : s));

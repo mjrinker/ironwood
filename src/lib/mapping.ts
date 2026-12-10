@@ -25,6 +25,7 @@ function setOut(s: WSet, kind: 'workout' | 'routine') {
           myo_kind: s.myo?.kind ?? null,
           myo_count: s.myo?.count ?? null,
           myo_reps: s.myo?.reps ?? null,
+          reps_max: s.repsMax ?? null,
         }),
   };
 }
@@ -62,6 +63,7 @@ export function routineOut(r: Routine, deletedAt?: number) {
     notes: r.notes ?? '',
     folder_id: r.folderId ?? null,
     position: r.order ?? 0,
+    progression: !!r.progression,
     deleted_at: iso(deletedAt),
     exercises: exercisesOut(r.exercises, 'routine'),
     variants: (r.variants ?? []).map((v) => ({ from_week: v.from, to_week: v.to, exercises: exercisesOut(v.exercises, 'routine') })),
@@ -77,6 +79,7 @@ export function folderOut(f: Folder, deletedAt?: number) {
     weeks: f.weeks ?? null,
     current_week: f.weeks ? (f.currentWeek ?? 1) : null,
     archived_at: iso(f.archivedAt ?? undefined),
+    progression: !!f.progression,
     deleted_at: iso(deletedAt),
   };
 }
@@ -127,6 +130,7 @@ function setRulesIn(s: Row): Partial<WSet> {
   if (s.load_mode) out.load = (s.load_mode === 'same' ? { mode: 'same' } : { mode: s.load_mode, value: Number(s.load_value) }) as LoadRule;
   if (s.myo_kind) out.myo = { kind: s.myo_kind, count: Number(s.myo_count), ...(s.myo_reps != null && !Array.isArray(s.myo_reps) ? { reps: Number(s.myo_reps) } : {}) };
   else if (Array.isArray(s.myo_reps) && s.myo_reps.length) out.myoReps = s.myo_reps.map(Number);
+  if (s.reps_max != null) out.repsMax = Number(s.reps_max);
   return out;
 }
 
@@ -202,6 +206,7 @@ export function routineIn(r: Row): Routine {
     notes: r.notes ?? '',
     folderId: r.folder_id ?? null,
     order: r.position ?? 0,
+    ...(r.progression ? { progression: true } : {}),
     ...routineExercisesIn(r.routine_exercises ?? []),
     createdAt: ms(r.created_at)!,
     updatedAt: ms(r.updated_at)!,
@@ -209,7 +214,7 @@ export function routineIn(r: Row): Routine {
 }
 
 export function folderIn(r: Row): Folder {
-  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed, weeks: r.weeks ?? null, currentWeek: r.current_week ?? null, ...(r.archived_at ? { archivedAt: Date.parse(r.archived_at) } : {}) };
+  return { id: r.id, name: r.name, order: r.position ?? 0, collapsed: !!r.collapsed, weeks: r.weeks ?? null, currentWeek: r.current_week ?? null, ...(r.archived_at ? { archivedAt: Date.parse(r.archived_at) } : {}), ...(r.progression ? { progression: true } : {}) };
 }
 
 export function exerciseIn(r: Row): Exercise {

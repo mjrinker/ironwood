@@ -883,7 +883,7 @@ textarea.field {
   width: 64px;
   height: 36px;
   border-radius: 8px;
-  background: var(--bg-2);
+  background: var(--bg-3);
   font-weight: 600;
 }
 .rest-bar .skip {
@@ -2218,4 +2218,24 @@ pre.code.result {
 }
 .rule-none .grow {
   flex: 1;
+}
+
+/* ---- progressive overload */
+.range-cell {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.prog-row {
+  margin: 2px 0 6px;
+}
+.prog-row .val {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.rule-check {
+  cursor: pointer;
+}
+.effort-badge.drop {
+  background: var(--accent);
+  color: var(--on-accent);
 }

@@ -83,6 +83,7 @@ function setOut(s, i) {
     rpe: num(s.rpe),
     restSeconds: num(s.rest_seconds) ?? null,
     myoReps: Array.isArray(s.myo_reps) ? s.myo_reps.map(Number) : null,
+    repsMax: num(s.reps_max) ?? null,
     load: s.load_mode ? { mode: LOAD_OUT[s.load_mode], value: num(s.load_value) } : null,
     myo: s.myo_kind ? { kind: MYO_OUT[s.myo_kind], count: s.myo_count, reps: Array.isArray(s.myo_reps) ? null : num(s.myo_reps) } : null,
   };
@@ -131,6 +132,7 @@ export function routineOut(r, load) {
     folderId: r.folder_id ?? null,
     folder: () => (r.folder_id ? load.folder(r.folder_id) : null),
     index: r.position ?? 0,
+    progression: !!r.progression,
     exercises: (/** @type {{ week?: number | null }} */ { week }) => {
       const v = week == null ? null : (r.variants ?? []).find((/** @type {Obj} */ x) => week >= x.from_week && week <= x.to_week);
       return exercisesOut(v ? v.exercises : r.exercises);
@@ -150,6 +152,7 @@ export function folderOut(f) {
     weeks: f.weeks ?? null,
     currentWeek: f.weeks ? (f.current_week ?? 1) : null,
     archivedAt: f.archived_at ? iso(f.archived_at) : null,
+    progression: !!f.progression,
     createdAt: iso(f.created_at),
     updatedAt: iso(f.updated_at),
   };
@@ -192,7 +195,11 @@ function text(v, what, max) {
 function rulesIn(s, sat) {
   if (s.myoReps != null) throw userError(`${sat}.myoReps is for workouts; routines take myo`);
   /** @type {Obj} */
-  const out = { load_mode: null, load_value: null, myo_kind: null, myo_count: null, myo_reps: null };
+  const out = { load_mode: null, load_value: null, myo_kind: null, myo_count: null, myo_reps: null, reps_max: null };
+  if (s.repsMax != null) {
+    out.reps_max = range(s.repsMax, `${sat}.repsMax`, 1, 100000);
+    if (s.reps != null && out.reps_max < Number(s.reps)) throw userError(`${sat}.repsMax must be at least reps`);
+  }
   if (s.load != null) {
     const spec = LOAD_IN[s.load.mode];
     if (!spec) throw userError(`${sat}.load.mode is not valid`);
@@ -214,7 +221,7 @@ function rulesIn(s, sat) {
 
 /** Reps done in each myo mini-set while logging. @param {Obj} s @param {string} sat */
 function myoRepsIn(s, sat) {
-  if (s.load != null || s.myo != null) throw userError(`${sat}.load and myo are for routines; workouts take myoReps`);
+  if (s.load != null || s.myo != null || s.repsMax != null) throw userError(`${sat}.load, myo and repsMax are for routines; workouts take myoReps`);
   if (s.myoReps == null) return { myo_reps: null };
   if (!Array.isArray(s.myoReps) || s.myoReps.length > 20) throw userError(`${sat}.myoReps can have at most 20 entries`);
   const reps = s.myoReps.map((/** @type {unknown} */ r, /** @type {number} */ k) => range(r, `${sat}.myoReps[${k}]`, 0, 1000));
@@ -283,6 +290,7 @@ export function routineIn(input, rid, id) {
     notes: text(input.notes, 'notes', 5000),
     folder_id: input.folderId ?? null,
     position: range(input.index, 'index', 0, 100000) ?? 0,
+    ...(input.progression != null ? { progression: !!input.progression } : {}),
     exercises: exercisesIn(input.exercises, 'input', id, 'routine'),
   };
 }

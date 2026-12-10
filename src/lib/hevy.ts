@@ -245,11 +245,14 @@ export async function importHevyJSON(texts: string[]): Promise<HevyImportResult>
       const weId = await stableUuid(parentId, 'ex', i);
       const sets: WSet[] = [];
       for (const [j, s] of (he.sets ?? []).slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).entries()) {
+        const reps = n(s.reps) ?? (asRoutine ? n(s.rep_range?.start) : undefined);
+        const top = asRoutine ? n(s.rep_range?.end) : undefined;
         sets.push({
           id: await stableUuid(parentId, 'set', i, j),
           type: SET_TYPE[s.type ?? 'normal'] ?? 'normal',
           weight: n(s.weight_kg),
-          reps: n(s.reps) ?? (asRoutine ? n(s.rep_range?.start) : undefined),
+          reps,
+          ...(top != null && (reps == null || top > reps) ? { repsMax: top } : {}),
           distance: s.distance_meters != null ? s.distance_meters / 1000 : undefined,
           duration: n(s.duration_seconds),
           rpe: n(s.rpe),

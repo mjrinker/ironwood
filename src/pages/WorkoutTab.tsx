@@ -114,6 +114,16 @@ export function WorkoutTab() {
       ? [
           { label: 'Current Week', icon: 'calendar' as const, onClick: () => pickWeek(f) },
           {
+            label: 'Progressive Overload',
+            icon: 'chart' as const,
+            tag: f.progression ? 'On' : 'Off',
+            onClick: async () => {
+              const on = !f.progression;
+              await db.folders.update(f.id, { progression: on });
+              toast(on ? `Progressive overload on for ${f.name}` : `Progressive overload off for ${f.name}`);
+            },
+          },
+          {
             label: `Program Length (${f.weeks} weeks)`,
             icon: 'clock' as const,
             onClick: async () => {
@@ -255,7 +265,7 @@ export function WorkoutTab() {
         {changed.length > 0 && <div className="week-note">
             Changes in week{changed.length > 1 ? 's' : ''} {fmtWeeks(changed)}
           </div>}
-        <button className="btn primary sm" onClick={() => startWorkout(nav, { name: r.name, exercises: list, routineId: r.id, programWeek: week })}>
+        <button className="btn primary sm" onClick={() => startWorkout(nav, { name: r.name, exercises: list, routineId: r.id, programWeek: week, progression: !!(r.progression || program?.progression), exMap })}>
           {week ? `Start Week ${week}` : 'Start Routine'}
         </button>
       </div>

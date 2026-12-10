@@ -137,7 +137,7 @@ export function ActiveWorkout() {
         before={workout.start}
         onSetCompleted={(we, list, set) => {
           // Ask how hard it was (working sets with reps).
-          if (askEffortOn && set.type !== 'warmup' && set.reps != null) askEffort({ exId: we.id, setId: set.id });
+          if ((askEffortOn || workout.progression) && set.type !== 'warmup' && set.reps != null) askEffort({ exId: we.id, setId: set.id });
           const rest = restAfter(set, we, list, settings.warmupRest);
           if (!rest) return;
           startRest(rest);

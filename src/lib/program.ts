@@ -40,7 +40,7 @@ export function signature(list: WorkoutExercise[]): string {
       we.notes ?? '',
       we.restSec ?? 0,
       we.supersetId ?? null,
-      we.sets.map((s) => [s.type, s.weight ?? null, s.reps ?? null, s.distance ?? null, s.duration ?? null, s.rpe ?? null, s.rest ?? null, s.load ?? null, s.myo ?? null]),
+      we.sets.map((s) => [s.type, s.weight ?? null, s.reps ?? null, s.distance ?? null, s.duration ?? null, s.rpe ?? null, s.rest ?? null, s.load ?? null, s.myo ?? null, s.repsMax ?? null]),
     ]),
   );
 }

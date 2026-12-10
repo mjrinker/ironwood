@@ -117,3 +117,32 @@ same(mBack, measurement, 'measurement survives the round trip');
   } catch { bad = true; }
   ok(bad, 'the database rejects RPE 12');
 }
+
+// ---- progressive overload: rep ranges and the progression switch
+{
+  const { folderIn, folderOut } = await import('../../src/lib/mapping.ts');
+  const f = { id: id(), name: 'Block', order: 1, collapsed: false, weeks: 4, currentWeek: 1, progression: true };
+  const r3: Routine = {
+    id: id(), name: 'Ranges', notes: '', folderId: f.id, order: 0, createdAt: 0, updatedAt: 0, progression: true,
+    exercises: [{ id: id(), exerciseId: 'bench-press-barbell', notes: '', restSec: 120, supersetId: null, sets: [
+      { id: id(), type: 'warmup', weight: 40, reps: 10, done: false },
+      { id: id(), type: 'normal', weight: 80, reps: 8, repsMax: 12, done: false },
+      { id: id(), type: 'normal', weight: 80, reps: 8, repsMax: 12, done: false }] }],
+  };
+  await db.query('select sync_push($1)', [{ folders: [folderOut(f)], routines: [routineOut(r3)] }]);
+  const fb = folderIn((await db.query<{ j: Record<string, unknown> }>('select to_jsonb(f) j from folders f where id = $1', [f.id])).rows[0].j);
+  same(fb, f, 'program progression survives the round trip');
+  const back = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', r3.id));
+  same({ ...back, createdAt: 0, updatedAt: 0 }, r3, 'rep ranges and routine progression survive the round trip');
+  // The public API's save leaves progression alone.
+  await db.exec('reset role');
+  await db.query('select private.save_routine_as($1, $2)', [U, { id: r3.id, name: 'Ranges (API)', folder_id: f.id, exercises: routineOut(r3).exercises }]);
+  const kept = (await db.query<{ progression: boolean }>('select progression from routines where id = $1', [r3.id])).rows[0];
+  ok(kept.progression === true, 'a save without progression keeps it');
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  let bad = false;
+  try {
+    await db.query('select sync_push($1)', [{ routines: [routineOut({ ...r3, id: id(), exercises: [{ ...r3.exercises[0], id: id(), sets: [{ id: id(), type: 'normal', reps: 12, repsMax: 8, done: false }] }] })] }]);
+  } catch { bad = true; }
+  ok(bad, 'the database rejects a range whose top is below its bottom');
+}

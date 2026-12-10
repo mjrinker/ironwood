@@ -61,7 +61,7 @@ export function RestBar() {
       <div className="track">
         <div className="fill" style={{ width: pct + '%' }} />
       </div>
-      <EffortPrompt />
+      <EffortPrompt key={effort ? effort.setId : 'none'} />
       {rest && (
         <div className="row">
           <button className="adj" onClick={() => adjustRest(-15)}>

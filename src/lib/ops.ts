@@ -44,9 +44,12 @@ export function cloneExercises(list: WorkoutExercise[], as: 'target' | 'values')
         const load = s.target?.load ?? s.load;
         const myo = s.target?.myo ?? s.myo;
         const relative = load && (load.mode === 'same' || load.mode === 'percent' || load.mode === 'delta');
-        return { id: uid(), type: s.type, ...vals, ...(relative ? { weight: undefined } : {}), ...rest, ...(load ? { load } : {}), ...(myo ? { myo } : {}), done: false };
+        const repsMax = s.target?.repsMax ?? s.repsMax;
+        // A rep range stays a range: the reps done don't replace it.
+        const range = repsMax != null ? { reps: s.target ? s.target.reps : s.reps } : {};
+        return { id: uid(), type: s.type, ...vals, ...range, ...(relative ? { weight: undefined } : {}), ...rest, ...(load ? { load } : {}), ...(myo ? { myo } : {}), ...(repsMax != null ? { repsMax } : {}), done: false };
       }
-      const rules = { ...(s.load ? { load: s.load } : {}), ...(s.myo ? { myo: s.myo } : {}) };
+      const rules = { ...(s.load ? { load: s.load } : {}), ...(s.myo ? { myo: s.myo } : {}), ...(s.repsMax != null ? { repsMax: s.repsMax } : {}) };
       return { id: uid(), type: s.type, ...rest, done: false, target: hasValue(s) || s.load || s.myo ? { ...vals, ...rules } : undefined };
     }),
   }));

@@ -246,6 +246,24 @@ ok(r.body.data.updateBodyMeasurement.weightKg === 82.1 && r.body.data.updateBody
   await gql(`mutation { deleteRoutine(id: "${rid}") }`);
 }
 
+// ---- progressive overload
+{
+  r = await gql(`mutation($i: RoutineInput!) { createRoutine(input: $i) { id progression exercises { sets { reps repsMax } } } }`, { i: { title: 'Prog', progression: true, exercises: [{ exerciseId: 'bench-press-barbell', sets: [{ weightKg: 60, reps: 8, repsMax: 12 }, { reps: 10 }] }] } });
+  const pr = r.body.data?.createRoutine;
+  ok(pr?.progression === true && pr.exercises[0].sets[0].repsMax === 12 && pr.exercises[0].sets[1].repsMax === null, 'routine progression and rep ranges ' + JSON.stringify(r.body.errors ?? ''));
+  r = await gql(`mutation { updateRoutine(id: "${pr.id}", input: { title: "Prog 2" }) { progression } }`);
+  ok(r.body.data?.updateRoutine.progression === true, 'an update without progression keeps it');
+  r = await gql(`mutation { updateRoutine(id: "${pr.id}", input: { title: "Prog 2", progression: false }) { progression } }`);
+  ok(r.body.data?.updateRoutine.progression === false, 'progression can be turned off');
+  r = await gql(`mutation { createRoutine(input: { title: "Bad", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ reps: 12, repsMax: 8 }] }] }) { id } }`);
+  ok(code(r) === 'BAD_USER_INPUT', 'repsMax under reps -> BAD_USER_INPUT');
+  r = await gql(`mutation { createWorkout(input: { startTime: "2026-12-05T17:00:00Z", exercises: [{ exerciseId: "bench-press-barbell", sets: [{ reps: 8, repsMax: 12 }] }] }) { id } }`);
+  ok(code(r) === 'BAD_USER_INPUT', 'repsMax on a workout -> BAD_USER_INPUT');
+  r = await gql(`{ routineFolders(pageSize: 5) { items { progression } } }`);
+  ok(r.body.data?.routineFolders.items.every((f) => f.progression === false), 'folders report progression');
+  await gql(`mutation { deleteRoutine(id: "${pr.id}") }`);
+}
+
 // ---- archived folders
 {
   const F = crypto.randomUUID();

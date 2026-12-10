@@ -11,6 +11,8 @@ export interface ActiveWorkout {
   routineId: string | null;
   /** Set when started from a program: the week it's for. */
   programWeek?: number | null;
+  /** Progressive overload is on: sets under their rep range suggest a lighter next set. */
+  progression?: boolean;
   exercises: WorkoutExercise[];
 }
 
@@ -30,7 +32,7 @@ interface ActiveState {
   rest: RestTimer | null;
   effort: EffortAsk | null;
   askEffort: (a: EffortAsk | null) => void;
-  start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId' | 'programWeek'>>) => void;
+  start: (init?: Partial<Pick<ActiveWorkout, 'name' | 'exercises' | 'routineId' | 'programWeek' | 'progression'>>) => void;
   patch: (p: Partial<ActiveWorkout>) => void;
   setExercises: (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
   discard: () => void;
@@ -66,6 +68,7 @@ export const useActive = create<ActiveState>()(
             start: Date.now(),
             routineId: init?.routineId ?? null,
             programWeek: init?.programWeek ?? null,
+            progression: !!init?.progression,
             exercises: init?.exercises ?? [],
           },
         }),

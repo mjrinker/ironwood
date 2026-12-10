@@ -87,7 +87,9 @@ export interface WSet {
   rpe?: number;
   done: boolean;
   /** Routine target, shown as placeholder while logging. */
-  target?: { weight?: number; reps?: number; distance?: number; duration?: number; load?: LoadRule; myo?: MyoRule };
+  target?: { weight?: number; reps?: number; repsMax?: number; distance?: number; duration?: number; load?: LoadRule; myo?: MyoRule };
+  /** Routine sets: top of the rep range (reps is the bottom). */
+  repsMax?: number;
   /** Routine sets: how this set's weight is chosen (in place of, or alongside, a fixed weight). */
   load?: LoadRule;
   /** Routine sets: myo-reps after the main reps. */
@@ -134,6 +136,8 @@ export interface Routine {
   exercises: WorkoutExercise[];
   /** Program weeks that use a different list. Sorted, never overlapping. */
   variants?: RoutineVariant[];
+  /** Progressive overload: raise or lower working weights from the last time, by rep range. */
+  progression?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Sync bookkeeping, local only. */
@@ -157,6 +161,8 @@ export interface Folder {
   currentWeek?: number | null;
   /** When it was archived: hidden from the routine list, kept until unarchived or deleted. */
   archivedAt?: number | null;
+  /** Programs: progressive overload for every routine in it. */
+  progression?: boolean;
   /** Sync bookkeeping, local only. */
   dirty?: number;
   syncedAt?: number;

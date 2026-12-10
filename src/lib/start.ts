@@ -1,13 +1,25 @@
 import type { NavigateFunction } from 'react-router-dom';
-import { ask } from '../components/ui';
+import { ask, toast } from '../components/ui';
+import { db } from '../db';
 import { useActive } from '../store/active';
-import type { WorkoutExercise } from '../types';
+import { useSettings } from '../store/settings';
+import type { Exercise, WorkoutExercise } from '../types';
+import { fmtWeight } from './format';
 import { cloneExercises } from './ops';
+import { applyProgression, type ProgressionChange } from './progression';
 
 /** Start a workout, dealing with one that's already running. Returns false if the user backed out. */
 export async function startWorkout(
   nav: NavigateFunction,
-  init?: { name?: string; exercises?: WorkoutExercise[]; routineId?: string | null; programWeek?: number | null },
+  init?: {
+    name?: string;
+    exercises?: WorkoutExercise[];
+    routineId?: string | null;
+    programWeek?: number | null;
+    /** Progressive overload: set working weights from the last time this routine was done. */
+    progression?: boolean;
+    exMap?: Map<string, Exercise>;
+  },
 ) {
   const { workout, start, discard } = useActive.getState();
   if (workout) {
@@ -23,7 +35,24 @@ export async function startWorkout(
     if (r !== 'new') return false;
     discard();
   }
-  start({ ...init, exercises: init?.exercises ? cloneExercises(init.exercises, 'target') : [] });
+  let exercises = init?.exercises ?? [];
+  let changes: ProgressionChange[] = [];
+  const progression = !!(init?.progression && init.routineId && init.exMap);
+  if (progression) {
+    const history = await db.workouts.where('routineId').equals(init!.routineId!).toArray();
+    const { weightUnit, increments } = useSettings.getState();
+    ({ exercises, changes } = applyProgression(exercises, history, init!.routineId!, init!.exMap!, weightUnit, increments[weightUnit]));
+  }
+  start({ name: init?.name, routineId: init?.routineId, programWeek: init?.programWeek, progression, exercises: cloneExercises(exercises, 'target') });
   nav('/log');
+  const moved = changes.filter((c) => c.verdict !== 'hold');
+  if (moved.length) {
+    const unit = useSettings.getState().weightUnit;
+    const name = (id: string) => init?.exMap?.get(id)?.name ?? 'Exercise';
+    toast(
+      'Progressive overload: ' +
+        moved.map((c) => `${name(c.exerciseId)} ${c.verdict === 'up' ? '↑' : '↓'} ${fmtWeight(c.to, unit)}`).join(', '),
+    );
+  }
   return true;
 }

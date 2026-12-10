@@ -119,6 +119,8 @@ type ExerciseSet {
   restSeconds: Int
   "Workouts: reps done in each myo-rep mini-set after this set (or the extra reps, as one entry)."
   myoReps: [Int!]
+  "Routines: top of the rep range; reps is the bottom."
+  repsMax: Int
   "Routines: how this set's weight is chosen. Null means the fixed weightKg."
   load: SetLoad
   "Routines: myo-reps to do after this set."
@@ -226,6 +228,8 @@ input ExerciseSetInput {
   restSeconds: Int
   "Workouts only: reps done in each myo-rep mini-set (at most 20)."
   myoReps: [Int!]
+  "Routines only: top of the rep range (reps is the bottom); at least reps."
+  repsMax: Int
   "Routines only: how this set's weight is chosen."
   load: SetLoadInput
   "Routines only: myo-reps to do after this set."
@@ -256,6 +260,12 @@ type Routine {
   folderId: ID
   "Position in the app's list."
   index: Int!
+  """
+  Progressive overload: when every working set reached the top of its rep range (reps..repsMax)
+  last time, the app raises the weight a step; when every one fell short, it lowers it. A program
+  folder's \`progression\` turns it on for all its routines.
+  """
+  progression: Boolean!
   """
   Sets here are targets. Without \`week\`, the routine's usual list (week 1 of a program);
   with it, the list for that program week.
@@ -289,6 +299,8 @@ input RoutineInput {
   notes: String
   folderId: ID
   index: Int
+  "Leave out to keep the current setting."
+  progression: Boolean
   exercises: [ExerciseEntryInput!]
 }
 
@@ -306,6 +318,8 @@ type RoutineFolder {
   currentWeek: Int
   "When the folder was archived in the app; null if it isn't."
   archivedAt: DateTime
+  "Programs: progressive overload for every routine in it."
+  progression: Boolean!
   createdAt: DateTime!
   updatedAt: DateTime!
 }

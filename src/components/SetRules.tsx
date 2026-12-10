@@ -4,7 +4,8 @@ import { loadLabel } from '../lib/loads';
 import type { WeightUnit } from '../store/settings';
 import type { LoadRule, MyoRule, WSet } from '../types';
 import { Icon } from './Icon';
-import { NumInput, toast } from './ui';
+import { useState } from 'react';
+import { NumInput, toast, Toggle } from './ui';
 
 const KG_PER_LB = 0.45359237;
 const PERCENTS = [-30, -20, -10, 10, 25, 50, 100];
@@ -133,6 +134,38 @@ export function MyoPicker({ value, onPick }: { value?: MyoRule; onPick: (m: MyoR
       <Card icon="plus" title="Extra reps" sub="A few more reps after a short pause">
         <OptRow cols={5}>{[1, 2, 3, 4, 5].map((n) => opt(value?.kind === 'extra' && value.count === n, `+${n}`, () => onPick({ kind: 'extra', count: n }), n))}</OptRow>
       </Card>
+    </div>
+  );
+}
+
+const RANGES: [number, number][] = [[3, 5], [5, 8], [6, 8], [6, 10], [8, 10], [8, 12], [10, 12], [10, 15], [12, 15], [15, 20], [20, 25], [20, 30]];
+
+/** A set's rep range: common ranges, a custom one, or none; for this set or every working set. */
+export function RangePicker({ min, max, onPick }: { min?: number; max?: number; onPick: (min: number | undefined, max: number | undefined, all: boolean) => void }) {
+  const [all, setAll] = useState(true);
+  return (
+    <div className="rule-picker">
+      <NoneOption on={max == null} label="No range" sub="A single rep target" onClick={() => onPick(min, undefined, all)} />
+      <Card icon="sort" title="Rep range" sub="Progressive overload moves the weight up when every working set hits the top">
+        <OptRow cols={4}>
+          {RANGES.map(([a, b]) => opt(min === a && max === b, `${a}–${b}`, () => onPick(a, b, all), `${a}-${b}`))}
+          {opt(max != null && !RANGES.some(([a, b]) => a === min && b === max), 'Other…', () => {
+            const v = prompt('Rep range, e.g. 8-12');
+            const m = v?.match(/^\s*(\d+)\s*[-–to ]+\s*(\d+)\s*$/);
+            if (!m) return v != null && toast('Type a range like 8-12');
+            const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+            if (a < 1 || b > 1000 || a === b) return toast('Type a range like 8-12');
+            onPick(a, b, all);
+          }, 'other')}
+        </OptRow>
+      </Card>
+      <label className="rule-none rule-check">
+        <div className="grow">
+          <div className="rule-card-t">All working sets</div>
+          <div className="rule-card-s">Use this range for every working set of the exercise</div>
+        </div>
+        <Toggle on={all} onChange={setAll} />
+      </label>
     </div>
   );
 }

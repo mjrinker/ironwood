@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExerciseEditor } from '../components/ExerciseEditor';
 import { Icon } from '../components/Icon';
-import { ask, toast } from '../components/ui';
+import { ask, toast, Toggle } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { cloneExercises } from '../lib/ops';
@@ -30,6 +30,7 @@ export function RoutineEditor() {
   const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
   const [weekDirty, setWeekDirty] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [progression, setProgression] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -42,6 +43,7 @@ export function RoutineEditor() {
           setRoutine(r);
           setProgram(p);
           setName(r.name);
+          setProgression(!!r.progression);
           setPlan({ exercises: r.exercises, variants: r.variants });
           setWeek(w);
           setExercises(p ? exercisesForWeek(r, w) : r.exercises);
@@ -101,10 +103,10 @@ export function RoutineEditor() {
     if (!next) return;
     const now = Date.now();
     if (routine) {
-      await db.routines.update(routine.id, { name: name.trim(), exercises: next.exercises, variants: next.variants ?? [], updatedAt: now });
+      await db.routines.update(routine.id, { name: name.trim(), progression, exercises: next.exercises, variants: next.variants ?? [], updatedAt: now });
     } else {
       const count = await db.routines.count();
-      await db.routines.add({ id: uid(), name: name.trim(), notes: '', folderId: null, order: count, exercises: clean(exercises), createdAt: now, updatedAt: now });
+      await db.routines.add({ id: uid(), name: name.trim(), notes: '', folderId: null, order: count, progression, exercises: clean(exercises), createdAt: now, updatedAt: now });
     }
     nav('/workout', { replace: true });
   };
@@ -150,6 +152,28 @@ export function RoutineEditor() {
           setDirty(true);
         }}
       />
+      <div className="list-row prog-row">
+        <Icon name="chart" className="muted" />
+        <div className="grow">
+          <div className="t">Progressive Overload</div>
+          <div className="s">
+            {program?.progression
+              ? `On for every routine in ${program.name}`
+              : 'Hit the top of every rep range and the weight goes up a step next time; miss the bottom on all and it comes down'}
+          </div>
+        </div>
+        {program?.progression ? (
+          <span className="val">On</span>
+        ) : (
+          <Toggle
+            on={progression}
+            onChange={(v) => {
+              setProgression(v);
+              setDirty(true);
+            }}
+          />
+        )}
+      </div>
       {program && (
         <>
           <div className="chips week-chips" role="tablist" aria-label="Program week">
