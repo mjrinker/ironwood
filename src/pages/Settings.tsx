@@ -23,6 +23,7 @@ export function Settings() {
   const hevyRef = useRef<HTMLInputElement>(null);
   const [restSheet, setRestSheet] = useState(false);
   const [stepSheet, setStepSheet] = useState(false);
+  const [warmSheet, setWarmSheet] = useState(false);
   const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
 
@@ -85,6 +86,7 @@ export function Settings() {
       <div className="group-label">Workouts</div>
       <div className="list">
         {row('Default Rest Timer', fmtRest(s.defaultRest), () => setRestSheet(true))}
+        {row('Warm-up Rest', s.warmupRest ? fmtRest(s.warmupRest) : 'Off', () => setWarmSheet(true))}
         {row('Weight Steps', Object.keys(s.increments[s.weightUnit] ?? {}).length ? 'Custom' : 'Default', () => setStepSheet(true))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
         {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
@@ -227,6 +229,16 @@ export function Settings() {
 
       <AccentSheet open={sheet === 'accent'} onClose={() => setSheet(null)} />
       <BackgroundSheet open={sheet === 'bg'} onClose={() => setSheet(null)} />
+      <Sheet open={warmSheet} onClose={() => setWarmSheet(false)} title="Warm-up Rest">
+        <div className="sheet-sub">Rest after every warm-up set, whatever the exercise's rest timer is.</div>
+        <RestPicker
+          value={s.warmupRest}
+          onPick={(v) => {
+            s.set({ warmupRest: v });
+            setWarmSheet(false);
+          }}
+        />
+      </Sheet>
       <Sheet open={stepSheet} onClose={() => setStepSheet(false)} title="Weight Steps">
         <div className="sheet-sub">
           The smallest jump your equipment allows, in {s.weightUnit}. Weight rules like "+10%" round to these.

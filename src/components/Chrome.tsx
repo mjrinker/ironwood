@@ -32,6 +32,7 @@ export function TabBar() {
 export function RestWatcher() {
   const rest = useActive((s) => s.rest);
   const stopRest = useActive((s) => s.stopRest);
+  const askEffort = useActive((s) => s.askEffort);
   const sound = useSettings((s) => s.timerSound);
   useTick(250, !!rest);
   const fired = useRef<number | null>(null);
@@ -42,42 +43,45 @@ export function RestWatcher() {
       fired.current = rest.endsAt;
       if (sound && left > -5000) beep();
       stopRest();
+      // The rating goes away with the timer.
+      askEffort(null);
     }
   });
   return null;
 }
 
 export function RestBar() {
-  const { rest, effort, adjustRest, stopRest, startRest, askEffort } = useActive();
+  const { rest, effort, adjustRest, stopRest, askEffort } = useActive();
   useTick(250, !!rest);
   if (!rest && !effort) return null;
   const left = rest ? Math.max(0, (rest.endsAt - Date.now()) / 1000) : 0;
   const pct = rest ? Math.min(100, (left / rest.total) * 100) : 0;
-  // The timer row stays while the rating is up, even once the rest is over (or there was none).
   return (
     <div className="rest-bar">
       <div className="track">
         <div className="fill" style={{ width: pct + '%' }} />
       </div>
       <EffortPrompt />
-      <div className="row">
-        <button className="adj" disabled={!rest} onClick={() => adjustRest(-15)}>
-          -15
-        </button>
-        <button className="adj" onClick={() => (rest ? adjustRest(15) : startRest(15))}>
-          +15
-        </button>
-        <div className={'time' + (rest ? '' : ' over')}>{fmtClock(Math.ceil(left))}</div>
-        {rest ? (
-          <button className="skip" onClick={stopRest}>
+      {rest && (
+        <div className="row">
+          <button className="adj" onClick={() => adjustRest(-15)}>
+            -15
+          </button>
+          <button className="adj" onClick={() => adjustRest(15)}>
+            +15
+          </button>
+          <div className="time">{fmtClock(Math.ceil(left))}</div>
+          <button
+            className="skip"
+            onClick={() => {
+              stopRest();
+              askEffort(null);
+            }}
+          >
             Skip
           </button>
-        ) : (
-          <button className="skip" onClick={() => askEffort(null)}>
-            Close
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,8 @@ export interface Settings {
   bgLight: string;
   bgDark: string;
   defaultRest: number;
+  /** Rest after warm-up sets, whatever the exercise's rest. 0 = none. */
+  warmupRest: number;
   timerSound: boolean;
   keepAwake: boolean;
   /** Ask how hard each working set was (1–10) after completing it. */
@@ -47,6 +49,7 @@ export const useSettings = create<Settings>()(
       bgLight: 'warm',
       bgDark: 'espresso',
       defaultRest: 90,
+      warmupRest: 30,
       timerSound: true,
       keepAwake: true,
       askEffort: true,

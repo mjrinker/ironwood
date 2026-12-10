@@ -8,6 +8,7 @@ import { fmtDuration, fmtVolume } from '../lib/format';
 import { useExerciseMap, useTick, useWorkouts } from '../lib/hooks';
 import { hasValue } from '../lib/ops';
 import { workoutSetCount, workoutVolume } from '../lib/stats';
+import { restAfter } from '../lib/rest';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
 
@@ -137,13 +138,8 @@ export function ActiveWorkout() {
         onSetCompleted={(we, list, set) => {
           // Ask how hard it was (working sets with reps).
           if (askEffortOn && set.type !== 'warmup' && set.reps != null) askEffort({ exId: we.id, setId: set.id });
-          // A set's own rest replaces the exercise's.
-          const rest = set.rest ?? we.restSec;
+          const rest = restAfter(set, we, list, settings.warmupRest);
           if (!rest) return;
-          if (we.supersetId != null) {
-            const group = list.filter((x) => x.supersetId === we.supersetId);
-            if (group[group.length - 1]?.id !== we.id) return; // rest after the last exercise of the round
-          }
           startRest(rest);
         }}
       />

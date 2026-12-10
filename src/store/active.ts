@@ -83,7 +83,7 @@ export const useActive = create<ActiveState>()(
         const r = get().rest;
         if (!r) return;
         const endsAt = r.endsAt + delta * 1000;
-        if (endsAt <= Date.now()) set({ rest: null });
+        if (endsAt <= Date.now()) set({ rest: null, effort: null });
         else set({ rest: { endsAt, total: Math.max(1, r.total + delta) } });
       },
       stopRest: () => set({ rest: null }),

@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fieldsFor, weightHeader, type Field } from '../lib/fields';
 import { fmtClock, fmtRest, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
+import { midSuperset } from '../lib/rest';
 import { newSet, newWorkoutExercise, nextSupersetId } from '../lib/ops';
 import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
 import { bestOf, isCounted, matchPrevious, previousSets, recordKeysFor, setMetric, workingSetNumber } from '../lib/stats';
@@ -84,6 +85,23 @@ export function ExerciseEditor({
     );
   };
 
+  // Mid-superset exercises rest only by their sets' own rest; the label/picker set it on every working set.
+  const restForEx = exercises.find((w) => w.id === restFor);
+  const roundRest = (we: WorkoutExercise) => {
+    const work = we.sets.filter((s) => s.type !== 'warmup');
+    const r = work[0]?.rest;
+    return r != null && work.every((s) => s.rest === r) ? r : undefined;
+  };
+  const setRoundRest = (id: string, sec: number | undefined) =>
+    mapEx(id, (w) => ({
+      ...w,
+      sets: w.sets.map((s) => {
+        if (s.type === 'warmup') return s;
+        const { rest: _r, ...rest } = s;
+        return sec == null ? rest : { ...rest, rest: sec };
+      }),
+    }));
+
   // Superset colour is by order of first appearance, so it's stable while editing.
   const ssOrder: number[] = [];
   for (const we of exercises) if (we.supersetId != null && !ssOrder.includes(we.supersetId)) ssOrder.push(we.supersetId);
@@ -112,13 +130,14 @@ export function ExerciseEditor({
             <AutoNotes value={we.notes} onChange={(notes) => mapEx(we.id, (w) => ({ ...w, notes }))} />
             <button className="rest-link" onClick={() => setRestFor(we.id)}>
               <Icon name="timer" size={18} />
-              Rest Timer: {fmtRest(we.restSec)}
+              Rest Timer: {midSuperset(we, exercises) ? (roundRest(we) != null ? fmtRest(roundRest(we)!) : 'Off until the round ends') : fmtRest(we.restSec)}
             </button>
             {ex && (
               <SetTable
                 we={we}
                 ex={ex}
                 mode={mode}
+                midSs={midSuperset(we, exercises)}
                 history={history}
                 before={before}
                 onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
@@ -164,13 +183,31 @@ export function ExerciseEditor({
       )}
 
       <Sheet open={restFor != null} onClose={() => setRestFor(null)} title="Rest Timer">
-        <RestPicker
-          value={exercises.find((w) => w.id === restFor)?.restSec ?? 0}
-          onPick={(sec) => {
-            if (restFor) mapEx(restFor, (w) => ({ ...w, restSec: sec }));
-            setRestFor(null);
-          }}
-        />
+        {restFor != null && restForEx && midSuperset(restForEx, exercises) ? (
+          <>
+            <div className="sheet-sub">In a superset the rest comes after the last exercise of the round. Pick a time to rest after this one too.</div>
+            <RestPicker
+              value={roundRest(restForEx) ?? null}
+              onDefault={() => {
+                setRoundRest(restFor, undefined);
+                setRestFor(null);
+              }}
+              defaultLabel="Off until the round ends"
+              onPick={(sec) => {
+                setRoundRest(restFor, sec);
+                setRestFor(null);
+              }}
+            />
+          </>
+        ) : (
+          <RestPicker
+            value={restForEx?.restSec ?? 0}
+            onPick={(sec) => {
+              if (restFor) mapEx(restFor, (w) => ({ ...w, restSec: sec }));
+              setRestFor(null);
+            }}
+          />
+        )}
       </Sheet>
 
       <Sheet open={reorder} onClose={() => setReorder(false)} title="Reorder Exercises">
@@ -266,10 +303,13 @@ function SetTable({
   before,
   onChange,
   onCompleted,
+  midSs = false,
 }: {
   we: WorkoutExercise;
   ex: Exercise;
   mode: EditorMode;
+  /** In a superset with exercises after it in the round. */
+  midSs?: boolean;
   history: Workout[];
   before: number;
   onChange: (sets: WSet[]) => void;
@@ -534,7 +574,13 @@ function SetTable({
         <RestPicker
           value={restIdx != null ? (we.sets[restIdx]?.rest ?? null) : null}
           onDefault={() => restIdx != null && setRest(restIdx, undefined)}
-          defaultLabel={`Exercise rest (${fmtRest(we.restSec)})`}
+          defaultLabel={
+            restIdx != null && we.sets[restIdx]?.type === 'warmup'
+              ? `Warm-up rest (${fmtRest(settings.warmupRest)})`
+              : midSs
+                ? 'None until the round ends'
+                : `Exercise rest (${fmtRest(we.restSec)})`
+          }
           onPick={(sec) => restIdx != null && setRest(restIdx, sec)}
         />
       </Sheet>

@@ -60,3 +60,18 @@ const t8 = effortTip(done, 8, rpe8, undefined, 'dumbbell', 'lbs');
 ok(t8?.targetRpe === 8 && lb(t8.weight) === 30, 'RPE 8 next, same reps, rated 8: same weight (' + lb(t8?.weight) + ')');
 const t8b = effortTip(done, 3, rpe8, undefined, 'dumbbell', 'lbs');
 ok(lb(t8b?.weight)! > 30, 'rated 3, next at RPE 8: heavier (' + lb(t8b?.weight) + ')');
+
+// Rest after a set.
+{
+  const { restAfter } = await import('../../src/lib/rest.ts');
+  const A = { id: 'A', supersetId: 1, restSec: 30 }, B = { id: 'B', supersetId: 1, restSec: 120 }, C = { id: 'C', supersetId: null, restSec: 90 };
+  const list = [A, B, C];
+  ok(restAfter({ type: 'normal' }, A, list, 30) === 0, 'mid-superset: no timer by default');
+  ok(restAfter({ type: 'normal', rest: 45 }, A, list, 30) === 45, 'mid-superset: a set rest overrides');
+  ok(restAfter({ type: 'normal' }, B, list, 30) === 120, 'last of the round: its rest');
+  ok(restAfter({ type: 'normal', rest: 0 }, B, list, 30) === 0, 'last of the round: unless set to none');
+  ok(restAfter({ type: 'warmup' }, C, list, 30) === 30 && restAfter({ type: 'warmup' }, A, list, 20) === 20, 'warm-ups use the warm-up rest');
+  ok(restAfter({ type: 'warmup', rest: 60 }, C, list, 30) === 60, 'a warm-up set rest overrides');
+  ok(restAfter({ type: 'normal' }, C, list, 30) === 90, 'normal exercise: its rest');
+  ok(restAfter({ type: 'normal' }, { id: 'D', supersetId: 7, restSec: 60 }, [{ id: 'D', supersetId: 7 }], 30) === 60, 'a one-exercise superset rests normally');
+}

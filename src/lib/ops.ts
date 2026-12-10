@@ -9,6 +9,8 @@ export function newSet(prev?: WSet): WSet {
     reps: prev?.reps,
     distance: prev?.distance,
     duration: prev?.duration,
+    // A set rest chosen for working sets carries on to the next one.
+    ...(prev?.rest != null && prev.type !== 'warmup' ? { rest: prev.rest } : {}),
     done: false,
   };
 }
