@@ -105,7 +105,7 @@ export function HealthSetup() {
           Add <b>Get Dictionary Value</b> → key <code>start</code>, then <b>Get Dates from Input</b> on the result. Do the same for <code>durationMinutes</code> and <code>calories</code>. You don't need the date step for those two.
         </li>
         <li>
-          Add <b>Log Workout</b>. Choose <i>Traditional Strength Training</i>, then set Start Date, Duration (minutes) and Active Energy from the values above.
+          Add <b>Log Workout</b>. Choose <i>Traditional Strength Training</i>, then set Start Date, Duration (minutes) and Active Energy from the values above. If your iOS version asks for a <b>Distance</b>, set it to <b>0</b>.
         </li>
         <li>
           Open the shortcut's settings (ⓘ) and turn on <b>Receive input from: Text</b>. It's also worth turning off <b>Show When Run</b>.
