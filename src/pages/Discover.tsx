@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Icon } from '../components/Icon';
-import { actionSheet, ask, confirmDanger, Nav, toast } from '../components/ui';
+import { actionSheet, ask, confirmDanger, Nav, toast, Toggle } from '../components/ui';
 import { db } from '../db';
 import {
   deletePack,
@@ -203,7 +203,7 @@ export function Discover() {
             )}
             {admin && (
               <button className="btn secondary" onClick={() => nav('/discover/reports')}>
-                <Icon name="flag" /> Reported Packs
+                <Icon name="flag" /> Reported & Hidden Packs
               </button>
             )}
           </div>
@@ -211,6 +211,19 @@ export function Discover() {
       )}
       {!data && <p className="pad muted">Loading…</p>}
     </div>
+  );
+}
+
+/** Pick a folder whose routines replace a pack's (the details stay; you review before saving). */
+async function replaceSheet(nav: (to: string) => void, packId: string) {
+  const folders = (await db.folders.orderBy('order').toArray()).filter((f) => !f.archivedAt);
+  const routines = await db.routines.toArray();
+  const withRoutines = folders.filter((f) => routines.some((r) => r.folderId === f.id));
+  if (!withRoutines.length) return toast('Put the new routines in a folder first.');
+  actionSheet(
+    withRoutines.map((f) => ({ label: f.name, icon: 'folder' as const, onClick: () => nav(`/discover/publish?edit=${packId}&folder=${f.id}`) })),
+    'Replace routines with…',
+    "The pack's routines become this folder's. Its title, description and ratings stay.",
   );
 }
 
@@ -279,6 +292,7 @@ export function PackPage() {
     );
 
   const mine = !!me && row.author_id === me;
+  const canEdit = mine || (admin && row.official);
   const add = async () => {
     if (!plan || adding) return;
     setAdding(true);
@@ -318,9 +332,14 @@ export function PackPage() {
 
   const menu = () =>
     actionSheet([
-      ...(mine
+      ...(canEdit
         ? [
             { label: 'Edit Details', icon: 'edit' as const, onClick: () => nav('/discover/publish?edit=' + row.id) },
+            { label: 'Replace Routines…', icon: 'folder' as const, onClick: () => replaceSheet(nav, row.id) },
+          ]
+        : []),
+      ...(mine
+        ? [
             {
               label: 'Take Down',
               icon: 'trash' as const,
@@ -356,7 +375,7 @@ export function PackPage() {
             },
           ]
         : []),
-      ...(admin && !row.official
+      ...(admin
         ? [
             {
               label: row.hidden_at ? 'Unhide (clears reports)' : 'Hide',
@@ -378,7 +397,7 @@ export function PackPage() {
                     icon: 'trash' as const,
                     danger: true,
                     onClick: async () => {
-                      if (!(await confirmDanger(`Delete “${row.title}”?`, 'Removes it from Discover for good.', 'Delete'))) return;
+                      if (!(await confirmDanger(`Delete “${row.title}”?`, `Removes it from Discover for good.${row.official ? ' Hiding it can be undone; this can’t.' : ''}`, 'Delete'))) return;
                       await deletePack(row.id).catch((e) => toast((e as Error).message));
                       nav('/discover', { replace: true });
                     },
@@ -415,7 +434,7 @@ export function PackPage() {
           ) : (
             <>by {row.author_name}</>
           )}
-          {row.hidden_at && <span className="hidden-tag">Hidden{mine ? ' after reports' : ''}</span>}
+          {row.hidden_at && <span className="hidden-tag">Hidden{mine && row.report_count ? ' after reports' : ''}</span>}
         </div>
         <div className="muted">{packSummary(read.pack)}</div>
         <div className="meta">
@@ -467,26 +486,38 @@ export function PublishPack() {
   const [days, setDays] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [official, setOfficial] = useState(false);
+  const [editingOfficial, setEditingOfficial] = useState(false);
+  const [admin, setAdmin] = useState(false);
   useEffect(() => {
-    if (editId) {
-      void getPack(editId).then((row) => {
-        if (!row) return;
-        setPack(packOf(row).pack);
-        setTitle(row.title);
-        setDesc(row.description);
-        setGoal(row.goal);
-        setLevel(row.level);
-        setDays(row.days_per_week);
-      });
-      return;
-    }
+    if (session) void isAdmin().then(setAdmin);
+  }, [session]);
+
+  // Editing: the pack's details (and its routines, unless a folder is replacing them).
+  useEffect(() => {
+    if (!editId) return;
+    void getPack(editId).then((row) => {
+      if (!row) return toast('That pack is gone.');
+      if (!folderId) setPack(packOf(row).pack);
+      setTitle(row.title);
+      setDesc(row.description);
+      setGoal(row.goal);
+      setLevel(row.level);
+      setDays(row.days_per_week);
+      setEditingOfficial(row.official);
+    });
+  }, [editId, folderId]);
+  // Sharing, or replacing a pack's routines: from a folder or a routine.
+  useEffect(() => {
     if (!routineIds?.length) return;
     void (async () => {
       const name = folder?.name ?? (await db.routines.get(routineIds[0]))?.name ?? 'My Routines';
       const p = await packFrom(routineIds, { title: name, weeks: folder?.weeks ?? null, progression: !!folder?.progression });
       setPack(p);
-      setTitle((t) => t || name);
-      setDays((d) => d ?? Math.min(7, Math.max(1, p.routines.length)));
+      if (!editId) {
+        setTitle((t) => t || name);
+        setDays((d) => d ?? Math.min(7, Math.max(1, p.routines.length)));
+      }
     })();
   }, [editId, routineIds, folder]);
 
@@ -513,8 +544,8 @@ export function PublishPack() {
     if (!pack || !title.trim()) return toast('Give it a title.');
     setBusy(true);
     try {
-      const id = await publishPack({ id: editId ?? undefined, title, description: desc, goal, level, daysPerWeek: days, pack });
-      toast(editId ? 'Updated' : 'Shared to Discover');
+      const id = await publishPack({ id: editId ?? undefined, title, description: desc, goal, level, daysPerWeek: days, pack, official: !editId && admin && official });
+      toast(editId ? 'Updated' : official ? 'Published as Ironwood Official' : 'Shared to Discover');
       nav('/discover/' + id, { replace: true });
     } catch (e) {
       toast((e as Error).message);
@@ -534,7 +565,7 @@ export function PublishPack() {
 
   return (
     <div className="page no-tabs">
-      <Nav back title={editId ? 'Edit Pack' : 'Share to Discover'} />
+      <Nav back title={editId ? (folderId ? 'Replace Routines' : 'Edit Pack') : 'Share to Discover'} />
       <input className="title-input" placeholder="Title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
       <textarea
         className="notes-input"
@@ -551,9 +582,24 @@ export function PublishPack() {
       <div className="group-label">Days a week</div>
       {chips(days, setDays, [1, 2, 3, 4, 5, 6, 7].map((d) => [d, String(d)] as [number, string]))}
 
+      {admin && !editId && (
+        <label className="list-row" style={{ marginTop: 12, borderTop: '0.5px solid var(--line)' }}>
+          <div className="grow">
+            <div className="t">Publish as Ironwood Official</div>
+            <div className="s">Shows with the official packs, by Ironwood. Admins only.</div>
+          </div>
+          <Toggle on={official} onChange={setOfficial} />
+        </label>
+      )}
+
       <div className="tip" style={{ marginTop: 16 }}>
-        {editId ? 'The routines stay as shared. To change them, take this down and share again.' : 'Shared: routine names, exercises, sets, reps and rest. Not shared: your weights, workouts or history.'}
-        {plan && pack?.customExercises?.length ? ` Your custom exercises (${pack.customExercises.map((c) => c.name).join(', ')}) are included so others can add them.` : ''} Your display name shows as the author.
+        {editId && folderId
+          ? `Saving replaces the pack's routines with the ${pack?.routines.length ?? ''} below. Its ratings and adds stay.`
+          : editId
+            ? "Saving changes the details. To change the routines, use Replace Routines in the pack's ••• menu."
+            : 'Shared: routine names, exercises, sets, reps and rest. Not shared: your weights, workouts or history.'}
+        {(!editId || folderId) && pack?.customExercises?.length ? ` Custom exercises (${pack.customExercises.map((c) => c.name).join(', ')}) are included so others can add them.` : ''}
+        {editingOfficial || official ? ' It shows as by Ironwood.' : ' Your display name shows as the author.'}
       </div>
 
       <div className="pad" style={{ margin: '12px 0' }}>
@@ -596,8 +642,8 @@ export function ReportedPacks() {
   }, []);
   return (
     <div className="page no-tabs">
-      <Nav back title="Reported Packs" />
-      {rows?.length === 0 && <div className="tip">Nothing reported.</div>}
+      <Nav back title="Reported & Hidden Packs" />
+      {rows?.length === 0 && <div className="tip">Nothing reported or hidden.</div>}
       <div className="list">
         {rows?.map((p) => (
           <button key={p.id} className="list-row" onClick={() => nav('/discover/' + p.id)}>
@@ -606,7 +652,8 @@ export function ReportedPacks() {
                 {p.title} {p.hidden_at && <span className="hidden-tag">Hidden</span>}
               </div>
               <div className="s">
-                {p.author_name} · {p.report_count} report{p.report_count === 1 ? '' : 's'}
+                {p.author_name}
+                {p.report_count ? ` · ${p.report_count} report${p.report_count === 1 ? '' : 's'}` : ''}
                 {p.reasons.length ? ` · “${p.reasons.slice(0, 3).join('”, “')}”` : ''}
               </div>
             </div>

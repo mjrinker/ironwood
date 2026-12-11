@@ -1,7 +1,7 @@
-// Ironwood Official packs shown in Discover. They're written here in the pack shorthand and
-// turned into a migration by tools/official-packs.ts (fixed ids, so a later migration can
-// update them in place). supabase/tests/officialPacks.test.ts checks every exercise name is an
-// exact library name.
+// The starting set of Ironwood Official packs, in the pack shorthand. tools/official-packs.ts
+// turns new ones into a migration (fixed ids). After that, admins edit them in the app and the
+// database copy is the real one; this copy is only shown when the app can't reach the cloud.
+// supabase/tests/officialPacks.test.ts checks every exercise name is an exact library name.
 //
 // Short notes on what to do; no weights (each person works up from where they are).
 

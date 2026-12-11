@@ -83,12 +83,34 @@ await as(ADMIN, 'select set_pack_hidden($1, false)', [pid]);
 r = await as(B, 'select report_count from packs where id = $1', [pid]); ok(r.rows[0]?.report_count === 0, 'admin unhides; reports cleared');
 await as(ADMIN, 'select set_pack_hidden($1, true)', [pid]);
 r = await as(B, 'select count(*)::int n from packs where id = $1', [pid]); ok(r.rows[0].n === 0, 'admin hides');
-r = await as(ADMIN, 'select delete_pack($1) d', [off]); ok(r.rows[0].d === false, 'official packs cannot be deleted from the app');
+r = await as(B, 'select delete_pack($1) d', [off]); ok(r.rows[0].d === false, 'others cannot delete official packs');
 
 // delete
 r = await as(B, 'select delete_pack($1) d', [pid]); ok(r.rows[0].d === false, 'B cannot delete A pack');
 r = await as(A, 'select delete_pack($1) d', [pid]); ok(r.rows[0].d === true, 'author deletes their pack');
 r = await db.query('select count(*)::int n from pack_ratings'); ok(r.rows[0].n === 0, 'ratings go with it');
+
+// admins look after the official packs
+const offContent = { ...content, title: 'Better PPL' };
+ok((await fails(B, 'select publish_pack($1)', [{ ...pack, id: off, title: 'hijack' }]))?.includes('not your pack'), 'others cannot edit official packs');
+await as(ADMIN, 'select publish_pack($1)', [{ ...pack, id: off, title: 'Better PPL', content: offContent }]);
+r = await db.query('select title, official, author_id, author_name, content from packs where id = $1', [off]);
+ok(r.rows[0].title === 'Better PPL' && r.rows[0].official && r.rows[0].author_id === null && r.rows[0].author_name === 'Ironwood' && r.rows[0].content.title === 'Better PPL', 'an admin edits an official pack; it stays official, by Ironwood');
+ok((await fails(B, 'select publish_pack($1)', [{ ...pack, official: true }]))?.includes('only admins'), 'others cannot publish official packs');
+const newOff = (await as(ADMIN, 'select publish_pack($1) id', [{ ...pack, title: 'Kettlebell Basics', official: true }])).rows[0].id;
+r = await as(null, 'select official, author_id, author_name from packs where id = $1', [newOff]);
+ok(r.rows[0]?.official && r.rows[0].author_id === null && r.rows[0].author_name === 'Ironwood', 'an admin publishes a new official pack');
+await as(ADMIN, 'select set_pack_hidden($1, true)', [off]);
+r = await as(B, 'select count(*)::int n from packs where id = $1', [off]); ok(r.rows[0].n === 0, 'an admin hides an official pack');
+r = await as(ADMIN, 'select count(*)::int n from reported_packs() where id = $1', [off]); ok(r.rows[0].n === 1, 'and finds it again in the reported & hidden list');
+await as(ADMIN, 'select set_pack_hidden($1, false)', [off]);
+r = await as(B, 'select count(*)::int n from packs where id = $1', [off]); ok(r.rows[0].n === 1, 'and unhides it');
+r = await as(ADMIN, 'select delete_pack($1) d', [newOff]); ok(r.rows[0].d === true, 'an admin deletes an official pack');
+const { execFileSync } = await import('node:child_process');
+const tmp = `${process.env.TMPDIR ?? '/tmp'}/official-packs-rerun.sql`;
+execFileSync('node', [new URL('../../tools/official-packs.ts', import.meta.url).pathname, tmp]);
+await db.exec((await import('node:fs')).readFileSync(tmp, 'utf8'));
+r = await db.query('select title from packs where id = $1', [off]); ok(r.rows[0].title === 'Better PPL', 'a later official-packs migration leaves app edits alone');
 
 // rate limit
 for (let i = 0; i < 10; i++) await as(B, 'select publish_pack($1)', [{ ...pack, title: 'P' + i }]);

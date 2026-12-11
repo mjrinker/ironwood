@@ -22,7 +22,10 @@ for (const p of OFFICIAL_PACKS) {
 }
 
 const dir = new URL('../migrations/', import.meta.url).pathname;
-const latest = fs.readdirSync(dir).filter((f) => f.endsWith('_official_packs.sql')).sort().pop()!;
+const seeded = fs.readdirSync(dir).filter((f) => f.endsWith('_official_packs.sql')).map((f) => fs.readFileSync(dir + f, 'utf8')).join('\n');
+const unseeded = OFFICIAL_PACKS.filter((p) => !seeded.includes(`'${p.id}'`));
+ok(!unseeded.length, `every official pack is in a migration${unseeded.length ? ` (missing ${unseeded.map((p) => p.title).join(', ')}: write one with tools/official-packs.ts)` : ''}`);
 const tmp = `${process.env.TMPDIR ?? '/tmp'}/official-packs-check.sql`;
 execFileSync('node', [new URL('../../tools/official-packs.ts', import.meta.url).pathname, tmp]);
-ok(fs.readFileSync(tmp, 'utf8') === fs.readFileSync(dir + latest, 'utf8'), `${latest} matches the packs (if not: write a new migration with tools/official-packs.ts)`);
+const gen = fs.readFileSync(tmp, 'utf8');
+ok(gen.includes('on conflict (id) do nothing') && !gen.includes('do update'), 'new official-pack migrations never overwrite packs edited in the app');

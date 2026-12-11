@@ -102,7 +102,8 @@ export async function getPack(id: string): Promise<PackDetail | null> {
     if (local) return local;
     throw new Error(error.message);
   }
-  return (data as unknown as PackDetail | null) ?? local ?? null;
+  // Gone, or hidden from you: the app's built-in copy is only for when the cloud can't be reached.
+  return (data as unknown as PackDetail | null) ?? null;
 }
 
 /** The pack inside a row, read like any import (it came from someone else). */
@@ -153,12 +154,15 @@ export interface PublishInput {
   goal?: PackGoal | null;
   level?: PackLevel | null;
   daysPerWeek?: number | null;
+  /** Admins: publish a new pack as Ironwood Official. */
+  official?: boolean;
   pack: Pack;
 }
 export const publishPack = (p: PublishInput) =>
   rpc<string>('publish_pack', {
     p: {
       ...(p.id ? { id: p.id } : {}),
+      ...(p.official ? { official: true } : {}),
       title: p.title.trim(),
       description: p.description.trim(),
       goal: p.goal ?? null,
