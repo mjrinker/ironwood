@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "gen:exercises": "node scripts/gen-exercise-seed.ts",
-    "test:db": "node supabase/tests/rls.test.mjs && node supabase/tests/api.test.mjs && node supabase/tests/roundtrip.test.ts && node supabase/tests/builder.test.ts && node supabase/tests/search.test.ts && node supabase/tests/media.test.ts && node supabase/tests/program.test.ts && node supabase/tests/convert.test.ts && node supabase/tests/loads.test.ts && node supabase/tests/progression.test.ts && node supabase/tests/gym.test.ts && node supabase/tests/pack.test.ts && node supabase/tests/officialPacks.test.ts && node supabase/tests/discover.test.mjs"
+    "test:db": "node supabase/tests/rls.test.mjs && node supabase/tests/api.test.mjs && node supabase/tests/roundtrip.test.ts && node supabase/tests/builder.test.ts && node supabase/tests/search.test.ts && node supabase/tests/media.test.ts && node supabase/tests/program.test.ts && node supabase/tests/convert.test.ts && node supabase/tests/loads.test.ts && node supabase/tests/progression.test.ts && node supabase/tests/gym.test.ts && node supabase/tests/pack.test.ts && node supabase/tests/officialPacks.test.ts && node supabase/tests/discover.test.mjs && node supabase/tests/splitBuilder.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

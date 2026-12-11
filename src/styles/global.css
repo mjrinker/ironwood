@@ -2699,3 +2699,30 @@ pre.code.result {
   flex-wrap: wrap;
   overflow: visible;
 }
+.builder-progress {
+  height: 4px;
+  margin: 4px 16px 0;
+  border-radius: 2px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.builder-progress div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.builder-q {
+  font-size: 22px;
+  margin: 22px 0 12px;
+}
+.day-pick {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  padding: 0 16px;
+}
+.day-pick .chip {
+  justify-content: center;
+  padding: 0;
+  height: 44px;
+}
