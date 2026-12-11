@@ -20,6 +20,10 @@ export function TabBar() {
         <Icon name="dumbbell" size={25} stroke={2.2} />
         Workout
       </NavLink>
+      <NavLink to="/discover">
+        <Icon name="compass" size={25} />
+        Discover
+      </NavLink>
       <NavLink to="/profile">
         <Icon name="user" size={25} />
         Profile

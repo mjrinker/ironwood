@@ -12,6 +12,7 @@ import { changedWeeks, clampVariants, currentWeek, exercisesForWeek, fmtWeeks, i
 import { startWorkout } from '../lib/start';
 import { useActive } from '../store/active';
 import type { Folder, Routine } from '../types';
+import { downloadPack, packFrom } from '../lib/packs';
 
 export function WorkoutTab() {
   const nav = useNavigate();
@@ -169,7 +170,23 @@ export function WorkoutTab() {
       [
         ...(f.archivedAt
           ? [{ label: 'Unarchive Folder', icon: 'unarchive' as const, onClick: () => setArchived(f, false) }]
-          : [...programItems(f), ...(folders.length > 1 ? [{ label: 'Reorder Folders', icon: 'sort' as const, onClick: () => setReordering(true) }] : [])]),
+          : [
+              ...programItems(f),
+              ...(folders.length > 1 ? [{ label: 'Reorder Folders', icon: 'sort' as const, onClick: () => setReordering(true) }] : []),
+              ...(routines.some((r) => r.folderId === f.id)
+                ? [
+                    { label: 'Share to Discover', icon: 'upload' as const, onClick: () => nav('/discover/publish?folder=' + f.id) },
+                    {
+                      label: 'Download Pack File',
+                      icon: 'download' as const,
+                      onClick: async () => {
+                        const ids = routines.filter((r) => r.folderId === f.id).sort((a, b) => a.order - b.order).map((r) => r.id);
+                        downloadPack(await packFrom(ids, { title: f.name, weeks: f.weeks ?? null, progression: !!f.progression, keepWeights: true }));
+                      },
+                    },
+                  ]
+                : []),
+            ]),
         {
           label: 'Rename Folder',
           icon: 'edit',
@@ -237,6 +254,7 @@ export function WorkoutTab() {
               'Move to',
             ),
         },
+        { label: 'Share to Discover', icon: 'upload', onClick: () => nav('/discover/publish?routine=' + r.id) },
         {
           label: 'Delete Routine',
           icon: 'trash',

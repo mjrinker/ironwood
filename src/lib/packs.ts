@@ -56,3 +56,13 @@ export async function packFrom(routineIds: string[], opts: ExportOptions): Promi
   const exMap = new Map((await myLibrary()).map((e) => [e.id, e]));
   return exportPack(routines, exMap, opts);
 }
+
+/** Save a pack as a .ironwood.json file. */
+export function downloadPack(pack: Pack) {
+  const blob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${pack.title.replace(/[^\w\- ]+/g, '').trim() || 'routines'}.ironwood.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}

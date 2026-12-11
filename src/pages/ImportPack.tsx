@@ -31,16 +31,72 @@ const setLine = (sets: WSet[]) => {
   return [warm ? `${warm} warm-up` : '', main].filter(Boolean).join(' + ');
 };
 
+/** The import plan for a pack (matching against this device's library). */
+export function usePackPlan(pack: Pack | null) {
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
+  useEffect(() => {
+    setPlan(null);
+    if (pack) void planPack(pack).then(setPlan);
+  }, [pack]);
+  return plan;
+}
+
+/** What adding a pack would create: notes about new or renamed exercises, then each routine. */
+export function PlanView({ plan, warnings = [] }: { plan: ImportPlan; warnings?: string[] }) {
+  const exMap = useExerciseMap();
+  const created = new Map(plan.newExercises.map((e) => [e.id, e]));
+  const nameOf = (id: string) => created.get(id)?.name ?? exMap.get(id)?.name ?? 'Exercise';
+  return (
+    <>
+      {(plan.newExercises.length > 0 || plan.renamed.length > 0 || warnings.length > 0) && (
+        <div className="tip pack-notes">
+          {plan.newExercises.length > 0 && (
+            <div>
+              <b>New custom exercises</b> ({plan.newExercises.length}): {plan.newExercises.map((e) => e.name).join(', ')}
+            </div>
+          )}
+          {plan.renamed.length > 0 && (
+            <div>
+              <b>Matched to your library:</b> {plan.renamed.map((r) => `${r.from} → ${r.to}`).join('; ')}
+            </div>
+          )}
+          {warnings.map((w, i) => (
+            <div key={i} className="muted">
+              {w}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {plan.routines.map((r, i) => (
+        <div className="routine-card" key={i}>
+          <div className="top">
+            <h3>{r.name}</h3>
+          </div>
+          {r.notes && <div className="muted" style={{ fontSize: 14, margin: '4px 0' }}>{r.notes}</div>}
+          <ul className="pack-ex">
+            {r.exercises.map((we) => (
+              <li key={we.id} className={we.supersetId != null ? 'ss' : ''}>
+                <span>
+                  {nameOf(we.exerciseId)}
+                  {created.has(we.exerciseId) && <span className="new-tag">new</span>}
+                </span>
+                <span className="muted">{setLine(we.sets)}</span>
+              </li>
+            ))}
+          </ul>
+          {r.variants?.length ? <div className="muted" style={{ fontSize: 13 }}>Changes in weeks {r.variants.map((v) => (v.from === v.to ? v.from : `${v.from}–${v.to}`)).join(', ')}</div> : null}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function ImportPack() {
   const nav = useNavigate();
   const { pack, warnings, onAdded } = usePendingPack();
-  const exMap = useExerciseMap();
-  const [plan, setPlan] = useState<ImportPlan | null>(null);
+  const plan = usePackPlan(pack);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (pack) void planPack(pack).then(setPlan);
-  }, [pack]);
 
   if (!pack)
     return (
@@ -49,9 +105,6 @@ export function ImportPack() {
         <p className="pad muted">Nothing to add.</p>
       </div>
     );
-
-  const created = new Map((plan?.newExercises ?? []).map((e) => [e.id, e]));
-  const nameOf = (id: string) => created.get(id)?.name ?? exMap.get(id)?.name ?? 'Exercise';
 
   const add = async () => {
     if (!plan) return;
@@ -79,47 +132,7 @@ export function ImportPack() {
 
       {plan && (
         <>
-          {(plan.newExercises.length > 0 || plan.renamed.length > 0 || warnings.length > 0) && (
-            <div className="tip pack-notes">
-              {plan.newExercises.length > 0 && (
-                <div>
-                  <b>New custom exercises</b> ({plan.newExercises.length}): {plan.newExercises.map((e) => e.name).join(', ')}
-                </div>
-              )}
-              {plan.renamed.length > 0 && (
-                <div>
-                  <b>Matched to your library:</b> {plan.renamed.map((r) => `${r.from} → ${r.to}`).join('; ')}
-                </div>
-              )}
-              {warnings.map((w, i) => (
-                <div key={i} className="muted">
-                  {w}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {plan.routines.map((r, i) => (
-            <div className="routine-card" key={i}>
-              <div className="top">
-                <h3>{r.name}</h3>
-              </div>
-              {r.notes && <div className="muted" style={{ fontSize: 14, margin: '4px 0' }}>{r.notes}</div>}
-              <ul className="pack-ex">
-                {r.exercises.map((we) => (
-                  <li key={we.id} className={we.supersetId != null ? 'ss' : ''}>
-                    <span>
-                      {nameOf(we.exerciseId)}
-                      {created.has(we.exerciseId) && <span className="new-tag">new</span>}
-                    </span>
-                    <span className="muted">{setLine(we.sets)}</span>
-                  </li>
-                ))}
-              </ul>
-              {r.variants?.length ? <div className="muted" style={{ fontSize: 13 }}>Changes in weeks {r.variants.map((v) => (v.from === v.to ? v.from : `${v.from}–${v.to}`)).join(', ')}</div> : null}
-            </div>
-          ))}
-
+          <PlanView plan={plan} warnings={warnings} />
           <div className="pad" style={{ margin: '14px 0 28px' }}>
             <button className="btn primary" onClick={add} disabled={busy}>
               <Icon name="plus" size={20} /> Add to My Routines

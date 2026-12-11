@@ -14,6 +14,7 @@ import { Exercises } from './pages/Exercises';
 import { HealthSetup } from './pages/HealthSetup';
 import { GymEditor, Gyms } from './pages/Gyms';
 import { ImportPack } from './pages/ImportPack';
+import { Discover, MyPacks, PackPage, PublishPack, ReportedPacks } from './pages/Discover';
 import { Home } from './pages/Home';
 import { WorkoutSearch } from './pages/WorkoutSearch';
 import { Measurements } from './pages/Measurements';
@@ -29,7 +30,7 @@ import { useSettings } from './store/settings';
 import { useShallow } from 'zustand/react/shallow';
 import { applyAppearance } from './lib/appearance';
 
-const TAB_ROUTES = ['/', '/workout', '/profile'];
+const TAB_ROUTES = ['/', '/workout', '/discover', '/profile'];
 
 function useTheme() {
   const { theme, accent, bgLight, bgDark } = useSettings(useShallow((s) => ({ theme: s.theme, accent: s.accent, bgLight: s.bgLight, bgDark: s.bgDark })));
@@ -84,6 +85,11 @@ export function App() {
         <Route path="/settings/health" element={<HealthSetup />} />
         <Route path="/settings/gyms" element={<Gyms />} />
         <Route path="/import" element={<ImportPack />} />
+        <Route path="/discover" element={<Discover />} />
+        <Route path="/discover/publish" element={<PublishPack />} />
+        <Route path="/discover/mine" element={<MyPacks />} />
+        <Route path="/discover/reports" element={<ReportedPacks />} />
+        <Route path="/discover/:id" element={<PackPage />} />
         <Route path="/settings/gyms/:id" element={<GymEditor />} />
         <Route path="*" element={<Home />} />
       </Routes>

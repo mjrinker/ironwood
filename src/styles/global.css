@@ -2599,3 +2599,103 @@ pre.code.result {
   text-transform: uppercase;
   color: var(--accent-text);
 }
+
+/* ---------- discover ---------- */
+
+.pack-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 32px);
+  margin: 0 16px 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  text-align: left;
+}
+.pack-card:active {
+  opacity: 0.8;
+}
+.pack-card .grow {
+  flex: 1;
+  min-width: 0;
+}
+.pack-card .t {
+  font-size: 17px;
+  font-weight: 600;
+}
+.pack-card .by,
+.pack-head .by {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pack-card .s {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pack-card .meta,
+.pack-head .meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.pack-card .chev {
+  color: var(--text-3);
+}
+.official {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.hidden-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  color: var(--red);
+}
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.stars .on,
+.star-input .on {
+  color: #f5b301;
+}
+.stars .n {
+  margin-left: 5px;
+  color: var(--text-2);
+}
+.rate-box {
+  margin: 18px 16px 4px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  text-align: center;
+}
+.star-input {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.star-input button {
+  padding: 4px;
+  color: var(--text-3);
+}
+.chips.wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
