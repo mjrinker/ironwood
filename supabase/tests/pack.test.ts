@@ -107,3 +107,20 @@ ok(bx[1].supersetId === bx[2].supersetId && bx[1].supersetId != null && bx[1].no
 // You import your own: your custom exercise is reused.
 ok(planImport(readPack(out).pack, [...lib, custom]).newExercises.length === 0, 'your own custom exercise is reused');
 ok(packSummary(out) === '1 day/week · 1 routine · Strength', 'summary ' + packSummary(out));
+
+// ---- the AI prompt's own example reads cleanly (comments and all)
+{
+  const { PACK_FORMAT_GUIDE, aiPrompt } = await import('../../src/lib/aiPrompt.ts');
+  const example = PACK_FORMAT_GUIDE.slice(PACK_FORMAT_GUIDE.indexOf('{'), PACK_FORMAT_GUIDE.indexOf('\n}\n') + 2);
+  const { pack: ex, warnings: w } = readPack(example);
+  ok(!w.length && ex.title === 'Upper / Lower 4x' && ex.goal === 'hypertrophy' && ex.daysPerWeek === 4, 'prompt example reads with // comments: ' + w.join('; '));
+  const day = ex.routines[0].exercises;
+  ok(day.length === 5 && day[0].sets[0].type === 'warmup' && day[0].sets[1].repsMax === 8 && day[1].superset === 'A' && day[4].sets[0].durationSeconds === 45, 'prompt example: sets, ranges, supersets, timed sets');
+  ok(ex.customExercises?.[0]?.primaryMuscle === 'shoulders', 'prompt example: custom exercise');
+  const plan = planImport(ex, lib);
+  ok(plan.newExercises.map((e) => e.name).join() === 'Zercher Hold Press' && plan.renamed.length === 0, 'prompt example: library names match exactly, the custom one is added');
+  ok(readPack('Sure! Here it is:\n```json\n{"title": "T", "routines": [{"title": "A", "exercises": ["Push Up",],},],}\n```').pack.routines[0].exercises[0].exercise === 'Push Up', 'trailing commas in an AI answer');
+  ok(readPack('{"title": "A // not a comment", "routines": [{"title": "x", "exercises": ["Push Up"]}]} // done').pack.title === 'A // not a comment', '// inside strings is kept');
+  const p = aiPrompt({ request: 'PPL for 6 days', exerciseNames: ['Push Up', 'Pull Up'] });
+  ok(p.includes('What I want:\nPPL for 6 days') && p.includes('Push Up; Pull Up') && p.includes('"format": "ironwood-pack"'), 'prompt includes the request, the names and the format');
+}

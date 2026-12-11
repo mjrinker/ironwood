@@ -2726,3 +2726,24 @@ pre.code.result {
   padding: 0;
   height: 44px;
 }
+.prompt-peek summary {
+  font-size: 14px;
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 4px 0;
+}
+.prompt-peek pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--bg-2);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 6px;
+}
+textarea.field.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}

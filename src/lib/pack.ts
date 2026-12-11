@@ -214,19 +214,42 @@ function exercisesOf(v: unknown, where: string, warn: (m: string) => void): Pack
   return v.slice(0, LIMITS.exercises).map((e, i) => exerciseOf(e, `${where}, exercise ${i + 1}`, warn)).filter((e): e is PackExercise => !!e);
 }
 
+/** Drop // comments (outside strings) and trailing commas. */
+function looseJson(text: string): string {
+  let out = '';
+  let inStr = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      out += ch;
+      if (ch === '\\') out += text[++i] ?? '';
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') {
+      inStr = true;
+      out += ch;
+    } else if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+
 /** Pull the JSON out of whatever was pasted: a bare object, or one inside a ```json block. */
 export function extractJson(text: string): unknown {
   const t = text.replace(/^﻿/, '').trim();
   const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidates = [t, fenced?.[1] ?? '', t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)];
-  for (const c of candidates) {
-    if (!c.trim()) continue;
-    try {
-      return JSON.parse(c);
-    } catch {
-      /* try the next */
+  for (const loose of [false, true])
+    for (const c of candidates) {
+      if (!c.trim()) continue;
+      try {
+        // Second pass: AI answers sometimes carry // comments or trailing commas.
+        return JSON.parse(loose ? looseJson(c) : c);
+      } catch {
+        /* try the next */
+      }
     }
-  }
   throw new PackError("That doesn't look like a routine pack: couldn't find any JSON in it.");
 }
 
