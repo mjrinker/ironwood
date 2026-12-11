@@ -1,1 +1,12 @@
-{ "rewrites": [{ "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }] }
+{
+  "rewrites": [
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/oauth?r=resource" },
+    { "source": "/.well-known/oauth-protected-resource/:path*", "destination": "/api/oauth?r=resource" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "/api/oauth?r=metadata" },
+    { "source": "/.well-known/oauth-authorization-server/:path*", "destination": "/api/oauth?r=metadata" },
+    { "source": "/.well-known/openid-configuration", "destination": "/api/oauth?r=metadata" },
+    { "source": "/api/oauth/register", "destination": "/api/oauth?r=register" },
+    { "source": "/api/oauth/token", "destination": "/api/oauth?r=token" },
+    { "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }
+  ]
+}

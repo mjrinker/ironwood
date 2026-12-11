@@ -16,6 +16,7 @@ import { GymEditor, Gyms } from './pages/Gyms';
 import { ImportPack } from './pages/ImportPack';
 import { SplitBuilder } from './pages/SplitBuilder';
 import { AiImport } from './pages/AiImport';
+import { Connect } from './pages/Connect';
 import { Discover, MyPacks, PackPage, PublishPack, ReportedPacks } from './pages/Discover';
 import { Home } from './pages/Home';
 import { WorkoutSearch } from './pages/WorkoutSearch';
@@ -87,6 +88,7 @@ export function App() {
         <Route path="/settings/health" element={<HealthSetup />} />
         <Route path="/settings/gyms" element={<Gyms />} />
         <Route path="/import" element={<ImportPack />} />
+        <Route path="/connect" element={<Connect />} />
         <Route path="/discover" element={<Discover />} />
         <Route path="/discover/builder" element={<SplitBuilder />} />
         <Route path="/discover/ai" element={<AiImport />} />

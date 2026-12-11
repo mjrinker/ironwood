@@ -2747,3 +2747,24 @@ textarea.field.mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
 }
+.connect-head {
+  text-align: center;
+  padding: 28px 16px 18px;
+}
+.connect-head svg {
+  color: var(--accent);
+}
+.connect-head h2 {
+  margin: 10px 0 6px;
+  font-size: 22px;
+}
+.connect-head p {
+  margin: 0;
+  font-size: 15px;
+}
+.mono-btn {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 500;
+  word-break: break-all;
+}

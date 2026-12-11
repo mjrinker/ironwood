@@ -320,13 +320,8 @@ export function createHandler({ rpc, log = console.error, verifySession }) {
         uid = id;
       } else {
         if (!/^iw_[0-9a-f]{48}$/.test(key)) return fail(401, 'send your API key in the api-key header', 'UNAUTHENTICATED');
-        let auth;
-        try {
-          auth = await rpc('api_authenticate', { p_key_hash: createHash('sha256').update(key).digest('hex') });
-        } catch (e) {
-          log(e);
-          return fail(500, 'internal error', 'INTERNAL_SERVER_ERROR');
-        }
+        const auth = await authenticateKey(key, rpc, log);
+        if (auth === 'error') return fail(500, 'internal error', 'INTERNAL_SERVER_ERROR');
         if (!auth) return fail(401, 'invalid or revoked API key', 'UNAUTHENTICATED');
         if (auth.hits > RATE_LIMIT_PER_MINUTE) {
           return fail(429, `rate limit is ${RATE_LIMIT_PER_MINUTE} requests a minute`, 'RATE_LIMITED', { 'retry-after': String(60 - new Date().getUTCSeconds()) });
@@ -337,53 +332,97 @@ export function createHandler({ rpc, log = console.error, verifySession }) {
     }
 
     // ---- execute
-    /** @type {Rpc} */
-    const call = async (fn, args) => {
-      try {
-        return await rpc(fn, args);
-      } catch (e) {
-        throw dbError(e);
-      }
-    };
-    /** @type {Map<string, Promise<any>>} */
-    const cache = new Map();
-    /** @param {string} key @param {() => Promise<any>} get */
-    const once = (key, get) => {
-      if (!cache.has(key)) cache.set(key, get());
-      return /** @type {Promise<any>} */ (cache.get(key));
-    };
-    /** @type {Ctx} */
-    const ctx = {
-      uid,
-      call,
-      load: {
-        routine: (id) => once('r:' + id, async () => {
-          const r = await call('api_routine', { uid, rid: id });
-          return r && routineOut(r, ctx.load);
-        }),
-        folder: (id) => once('f:' + id, async () => {
-          const f = await call('api_folder', { uid, fid: id });
-          return f && folderOut(f);
-        }),
-      },
-    };
-    const result = await execute({
-      schema,
-      document: doc,
-      rootValue: root,
-      contextValue: ctx,
-      variableValues: /** @type {Record<string, unknown> | undefined} */ (variables ?? undefined),
-      operationName: op.name?.value,
-    });
-    const errors = result.errors?.map((e) => {
-      if (e.originalError && !(e.originalError instanceof GraphQLError)) {
-        log(e.originalError);
-        return { message: 'internal error', path: e.path, extensions: { code: 'INTERNAL_SERVER_ERROR' } };
-      }
-      return e.toJSON();
-    });
-    return json(200, errors ? { errors, data: result.data ?? null } : { data: result.data }, headers);
+    const result = await run({ uid, rpc, log }, doc, variables, op.name?.value);
+    return json(200, result.errors ? { errors: result.errors, data: result.data ?? null } : { data: result.data }, headers);
   };
+}
+
+/**
+ * Checks an API key (and counts the call for rate limiting).
+ * @param {string} key @param {Rpc} rpc @param {(e: unknown) => void} log
+ * @returns {Promise<{ user_id: string, hits: number } | null | 'error'>}
+ */
+export async function authenticateKey(key, rpc, log) {
+  try {
+    return await rpc('api_authenticate', { p_key_hash: createHash('sha256').update(key).digest('hex') });
+  } catch (e) {
+    log(e);
+    return 'error';
+  }
+}
+
+/**
+ * Runs a parsed, validated operation as a user. Unexpected errors are logged and masked.
+ * @param {{ uid: string, rpc: Rpc, log: (e: unknown) => void }} who
+ * @param {import('graphql').DocumentNode} doc
+ * @param {unknown} variables
+ * @param {string} [operationName]
+ * @returns {Promise<{ data?: any, errors?: any[] }>}
+ */
+async function run({ uid, rpc, log }, doc, variables, operationName) {
+  /** @type {Rpc} */
+  const call = async (fn, args) => {
+    try {
+      return await rpc(fn, args);
+    } catch (e) {
+      throw dbError(e);
+    }
+  };
+  /** @type {Map<string, Promise<any>>} */
+  const cache = new Map();
+  /** @param {string} key @param {() => Promise<any>} get */
+  const once = (key, get) => {
+    if (!cache.has(key)) cache.set(key, get());
+    return /** @type {Promise<any>} */ (cache.get(key));
+  };
+  /** @type {Ctx} */
+  const ctx = {
+    uid,
+    call,
+    load: {
+      routine: (id) => once('r:' + id, async () => {
+        const r = await call('api_routine', { uid, rid: id });
+        return r && routineOut(r, ctx.load);
+      }),
+      folder: (id) => once('f:' + id, async () => {
+        const f = await call('api_folder', { uid, fid: id });
+        return f && folderOut(f);
+      }),
+    },
+  };
+  const result = await execute({
+    schema,
+    document: doc,
+    rootValue: root,
+    contextValue: ctx,
+    variableValues: /** @type {Record<string, unknown> | undefined} */ (variables ?? undefined),
+    operationName,
+  });
+  const errors = result.errors?.map((e) => {
+    if (e.originalError && !(e.originalError instanceof GraphQLError)) {
+      log(e.originalError);
+      return { message: 'internal error', path: e.path, extensions: { code: 'INTERNAL_SERVER_ERROR' } };
+    }
+    return e.toJSON();
+  });
+  return errors ? { errors, data: result.data } : { data: result.data };
+}
+
+/**
+ * Runs a GraphQL query as a user, for server code (the MCP connector). Throws with the first
+ * error's message when the query has errors.
+ * @param {{ uid: string, rpc: Rpc, log?: (e: unknown) => void }} who
+ * @param {string} query
+ * @param {Record<string, unknown>} [variables]
+ */
+export async function gqlAs({ uid, rpc, log = console.error }, query, variables) {
+  const doc = parse(query);
+  const invalid = validate(schema, doc, specifiedRules);
+  if (invalid.length) throw new Error(invalid[0].message);
+  const r = await run({ uid, rpc, log }, doc, variables);
+  // Errors without a code are about the input (bad variables); internal ones are already masked.
+  if (r.errors?.length) throw Object.assign(new Error(r.errors[0].message), { code: r.errors[0].extensions?.code ?? 'BAD_USER_INPUT' });
+  return r.data;
 }
 
 /** GraphiQL, for trying queries in the browser. The key goes in the Headers tab. */

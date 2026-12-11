@@ -7,9 +7,35 @@ import { supabase } from '../lib/supabase';
 import { pendingChanges, syncNow, useSync, wipeLocal } from '../lib/sync';
 
 export function Account() {
+  const session = useSync((s) => s.session);
+
+  if (!supabase)
+    return (
+      <div className="page no-tabs">
+        <Nav back up="/settings" title="Account" />
+        <div className="tip">This build has no cloud backend configured, so everything stays on this device.</div>
+      </div>
+    );
+
+  if (!session) return <SignIn />;
+  return <SignedIn />;
+}
+
+/** Where to go once signed in (set by a page that sent the person here to sign in, like /connect). */
+export const RETURN_KEY = 'ironwood-after-sign-in';
+
+function SignedIn() {
   const { session, status, error, lastSyncedAt } = useSync();
   const nav = useNavigate();
   const [pending, setPending] = useState<number | null>(null);
+
+  useEffect(() => {
+    const back = sessionStorage.getItem(RETURN_KEY);
+    if (back?.startsWith('/')) {
+      sessionStorage.removeItem(RETURN_KEY);
+      nav(back, { replace: true });
+    }
+  }, [nav]);
 
   useEffect(() => {
     let live = true;
@@ -21,16 +47,7 @@ export function Account() {
       clearInterval(t);
     };
   }, []);
-
-  if (!supabase)
-    return (
-      <div className="page no-tabs">
-        <Nav back up="/settings" title="Account" />
-        <div className="tip">This build has no cloud backend configured, so everything stays on this device.</div>
-      </div>
-    );
-
-  if (!session) return <SignIn />;
+  if (!session) return null;
 
   const signOut = async () => {
     if (pending) await syncNow();

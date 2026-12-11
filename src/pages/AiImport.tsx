@@ -6,6 +6,9 @@ import { aiPrompt } from '../lib/aiPrompt';
 import { useExercises } from '../lib/hooks';
 import { PackError, readPack } from '../lib/pack';
 import { reviewPack } from './ImportPack';
+import { cloudEnabled } from '../lib/sync';
+
+const MCP_URL = `${location.origin}/api/mcp`;
 
 /** Links that open a new chat with the prompt filled in (when it's short enough for a URL). */
 const CHATS = [
@@ -129,6 +132,28 @@ export function AiImport() {
           You'll see every routine before anything is added. Exercises Ironwood doesn't have become custom exercises.
         </p>
       </div>
+      {cloudEnabled && (
+        <>
+          <div className="group-label">Or connect Ironwood to your AI</div>
+          <div className="tip" style={{ marginTop: 0 }}>
+            Add Ironwood as a connector and your AI can look up your exercises, routines and workouts, and add routines straight to your app. No copying and pasting.
+            <ol className="steps" style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+              <li>
+                <b>Claude:</b> Settings → Connectors → Add custom connector.
+              </li>
+              <li>
+                <b>ChatGPT:</b> Settings → Apps &amp; Connectors → Create (may need developer mode, depending on your plan).
+              </li>
+              <li>Use this address, then sign in to Ironwood and allow it:</li>
+            </ol>
+          </div>
+          <div className="pad">
+            <button className="btn secondary mono-btn" onClick={() => copy(MCP_URL, 'Address copied')}>
+              <Icon name="copy" size={18} /> {MCP_URL}
+            </button>
+          </div>
+        </>
+      )}
       <div style={{ height: 28 }} />
     </div>
   );
