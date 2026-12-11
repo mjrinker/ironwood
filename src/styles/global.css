@@ -2553,3 +2553,49 @@ pre.code.result {
   padding: 4px 12px;
   margin-top: -6px;
 }
+
+/* ---------- routine packs ---------- */
+.pack-head h1 {
+  font-size: 26px;
+  margin: 6px 0 4px;
+}
+.pack-desc {
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 10px 0 4px;
+  white-space: pre-wrap;
+}
+.pack-notes {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.pack-ex {
+  list-style: none;
+  margin: 8px 0 2px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.pack-ex li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pack-ex li.ss {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+.pack-ex li > span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.new-tag {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
