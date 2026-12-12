@@ -5,10 +5,12 @@ import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { mergeAliasedExercises } from './lib/fixups';
 import { initSync } from './lib/sync';
+import { initNorth } from './lib/north';
 import './styles/global.css';
 
 registerSW({ immediate: true });
 initSync();
+initNorth();
 void mergeAliasedExercises();
 
 createRoot(document.getElementById('root')!).render(
