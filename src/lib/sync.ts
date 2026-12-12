@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { db, onLocalChange, remoteDeletes, SYNC_TABLES, type SyncTable } from '../db';
-import { useSettings } from '../store/settings';
+import { pickPrefs, readPrefs, SYNCED_PREFS, useSettings } from '../store/settings';
 import type { Exercise, Folder, Gym, Measurement, Routine, Workout } from '../types';
 import {
   exerciseIn,
@@ -193,11 +193,39 @@ async function apply(t: SyncTable, rows: Record<string, unknown>[]) {
 /* ---------------- profile ---------------- */
 
 async function syncProfile(userId: string) {
-  const { data } = await supabase!.from('profiles').select('display_name').eq('id', userId).maybeSingle();
-  const local = useSettings.getState().name.trim();
+  const { data, error } = await supabase!.from('profiles').select('display_name, prefs, prefs_updated_at').eq('id', userId).maybeSingle();
+  if (error) throw new Error(`profile: ${error.message}`);
+  const local = useSettings.getState();
   const remote = (data?.display_name ?? '').trim();
-  if (remote && remote !== local) useSettings.getState().set({ name: remote });
-  else if (!remote && local) await supabase!.from('profiles').update({ display_name: local }).eq('id', userId);
+  if (remote && remote !== local.name.trim()) local.set({ name: remote });
+  else if (!remote && local.name.trim()) await supabase!.from('profiles').update({ display_name: local.name.trim() }).eq('id', userId);
+
+  // Synced settings: whichever side changed last wins.
+  const remoteAt = data?.prefs_updated_at ? Date.parse(data.prefs_updated_at) : 0;
+  if (remoteAt > local.prefsUpdatedAt) {
+    applyingRemotePrefs = true;
+    try {
+      useSettings.getState().set({ ...readPrefs(data?.prefs), prefsUpdatedAt: remoteAt });
+    } finally {
+      applyingRemotePrefs = false;
+    }
+  } else if (data && (local.prefsUpdatedAt > remoteAt || !remoteAt)) {
+    const at = local.prefsUpdatedAt || Date.now();
+    const { error: e } = await supabase!.from('profiles').update({ prefs: pickPrefs(local), prefs_updated_at: new Date(at).toISOString() }).eq('id', userId);
+    if (e) throw new Error(`profile: ${e.message}`);
+    if (!local.prefsUpdatedAt) useSettings.getState().set({ prefsUpdatedAt: at });
+  }
+}
+
+let applyingRemotePrefs = false;
+
+/** Note when a synced setting changes here, and send it. */
+function watchPrefs() {
+  useSettings.subscribe((s, prev) => {
+    if (applyingRemotePrefs || SYNCED_PREFS.every((k) => s[k] === prev[k])) return;
+    useSettings.getState().set({ prefsUpdatedAt: Date.now() });
+    requestSync();
+  });
 }
 
 export async function saveDisplayName(name: string) {
@@ -268,6 +296,7 @@ export function initSync() {
     if (event === 'SIGNED_IN') void syncNow();
   });
   onLocalChange(() => requestSync());
+  watchPrefs();
   window.addEventListener('online', () => requestSync(0));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') requestSync(0);

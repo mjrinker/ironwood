@@ -43,7 +43,9 @@ ok(plan.deltas.size === 0, 'empty workouts send nothing');
 
 // ── the relay (api/_lib/north.js) with a stand-in for North ──
 // @ts-ignore plain JS module
-const { relay } = await import('../../api/_lib/north.js');
+const { createNorthHandler } = await import('../../api/_lib/north.js');
+const noRpc = async () => { throw new Error('no database here'); };
+const relay = (req: Request, opt: object) => createNorthHandler({ rpc: noRpc, userOf: async () => null, ...opt })(req);
 const calls: { url: string; init: RequestInit }[] = [];
 let reply: unknown = { data: { habits: [], settings: { resetTime: '03:00' } } };
 const fakeFetch = async (url: string, init: RequestInit) => {
@@ -60,7 +62,7 @@ ok(r.status === 200 && (await r.json()).settings.resetTime === '03:00', 'habits 
 ok(sentReq.url === 'http://north.test/graphql' && (sentReq.init.headers as Record<string, string>)['x-api-key'] === 'nk_secret', 'the key goes to North as x-api-key');
 ok(/habits\(type: "duration"\)/.test(sentBody.query), 'asks only for duration habits');
 const before = calls.length;
-ok((await post({ op: 'habits' }, null)).status === 401, 'no key: refused');
+ok((await post({ op: 'habits' }, null)).status === 401, 'no key and not signed in: refused');
 ok((await post({ query: '{ me { id } }' })).status === 400, 'arbitrary GraphQL is refused');
 ok((await post({ op: 'toString' })).status === 400, 'only its own operations');
 ok((await post({ op: 'set', vars: { habitId: 'h', date: '2026-12-1', value: 60 } })).status === 400, 'bad date refused');

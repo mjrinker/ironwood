@@ -24,10 +24,31 @@ export function resetMinutes(resetTime: string | null | undefined): number {
   return h < 24 && min < 60 ? h * 60 + min : 0;
 }
 
-/** The North day a moment belongs to: before the day's reset time, it's still yesterday. */
-export function northDate(ms: number, resetTime?: string | null): string {
-  const d = new Date(ms - resetMinutes(resetTime) * 60_000);
+/**
+ * The North day a moment belongs to: before the day's reset time, it's still yesterday.
+ * In `timeZone` (an IANA name such as "America/Denver") when given, else this device's own.
+ */
+export function northDate(ms: number, resetTime?: string | null, timeZone?: string | null): string {
+  const t = ms - resetMinutes(resetTime) * 60_000;
+  if (timeZone) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(t).map((p) => [p.type, p.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+  const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Whether this runtime knows the time zone name. */
+export function validTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Whole minutes, in seconds (North shows minutes; seconds would just be noise). */
@@ -41,12 +62,12 @@ export interface NorthPlan {
 }
 
 /** Compare the workouts (from `since` on) with what was sent, per day. */
-export function planNorth(workouts: WorkoutTime[], sent: SentMap, since: number, resetTime?: string | null): NorthPlan {
+export function planNorth(workouts: WorkoutTime[], sent: SentMap, since: number, resetTime?: string | null, timeZone?: string | null): NorthPlan {
   const want: SentMap = {};
   for (const w of workouts) {
     if (w.start < since || !(w.end > w.start)) continue;
     const seconds = workoutSeconds(w);
-    if (seconds > 0) want[w.id] = { [northDate(w.start, resetTime)]: seconds };
+    if (seconds > 0) want[w.id] = { [northDate(w.start, resetTime, timeZone)]: seconds };
   }
   const deltas = new Map<string, number>();
   const ids = new Set([...Object.keys(want), ...Object.keys(sent)]);

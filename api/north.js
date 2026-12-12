@@ -1,9 +1,17 @@
 // @ts-check
-// POST /api/north: passes one of a few fixed calls to North with the person's North API key
-// (header x-north-key). See _lib/north.js.
-import { relay } from './_lib/north.js';
+// POST /api/north: Ironwood ↔ North. See _lib/north.js.
+import { createNorthHandler } from './_lib/north.js';
+import { admin, rpc } from './_lib/supabase.js';
+
+const handler = createNorthHandler({
+  rpc,
+  userOf: async (token) => {
+    const { data, error } = await admin().auth.getUser(token);
+    return error || !data.user ? null : data.user.id;
+  },
+});
 
 /** @param {Request} req */
 export function POST(req) {
-  return relay(req);
+  return handler(req);
 }

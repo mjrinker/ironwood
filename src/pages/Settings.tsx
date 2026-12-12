@@ -10,7 +10,7 @@ import { importHevyJSON } from '../lib/hevy';
 import { fmtRest } from '../lib/format';
 import { useExerciseMap } from '../lib/hooks';
 import { useSettings, type Theme } from '../store/settings';
-import { useNorth } from '../lib/north';
+import { useNorthView } from '../lib/north';
 import { AccentSheet, BackgroundSheet } from '../components/AppearancePickers';
 import { accentName, backgroundFor } from '../lib/appearance';
 import { cloudEnabled, saveDisplayName, useSync } from '../lib/sync';
@@ -28,7 +28,7 @@ export function Settings() {
   const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
 
-  const north = useNorth();
+  const north = useNorthView();
   const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'theme') =>
     actionSheet(
       opts.map(([v, l]) => ({ label: l + (s[key] === v ? '  ✓' : ''), onClick: () => s.set({ [key]: v } as never) })),
@@ -112,7 +112,7 @@ export function Settings() {
       <div className="group-label">Integrations</div>
       <div className="list">
         {row('Apple Health', s.healthEnabled ? 'On' : 'Off', () => nav('/settings/health'), 'heart')}
-        {row('North', north.habitId ? north.habitTitle : 'Off', () => nav('/settings/north'), 'compass')}
+        {row('North', north.connected ? north.habitTitle : 'Off', () => nav('/settings/north'), 'compass')}
       </div>
 
       <div className="group-label">Data</div>

@@ -1,10 +1,16 @@
-// Syncing workout time to a North duration habit. The planning is in northPlan.ts; this file
-// keeps the connection (on this device only) and talks to North through /api/north.
+// Syncing workout time to a North duration habit (planning: northPlan.ts; server: api/north.js).
+//
+// Signed in: the connection belongs to the account. Ironwood's server keeps the key and adds
+// the time from the workouts in the cloud, one run at a time, so every device can trigger it
+// without adding a workout twice. This device keeps only a copy of the status to show.
+// Signed out: the connection is kept on this device, which does the adding itself.
 import { liveQuery } from 'dexie';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { db } from '../db';
 import { planNorth, type SentMap } from './northPlan';
+import { supabase } from './supabase';
+import { useSync } from './sync';
 
 export interface NorthHabit {
   id: string;
@@ -16,7 +22,20 @@ export interface NorthHabit {
   status?: string | null;
 }
 
+/** The account's connection, as the server reports it. */
+export interface NorthStatus {
+  habitId: string;
+  habitTitle: string;
+  since: number;
+  resetTime: string;
+  timeZone: string;
+  lastSync: number | null;
+  lastError: string;
+  syncing: boolean;
+}
+
 interface NorthState {
+  // ---- this device's own connection (signed out)
   key: string;
   habitId: string;
   habitTitle: string;
@@ -26,6 +45,8 @@ interface NorthState {
   sent: SentMap;
   lastSync: number;
   lastError: string;
+  // ---- the account's connection (signed in): the last status seen, and for whom
+  account: { userId: string; status: NorthStatus | null } | null;
   syncing: boolean;
   set: (p: Partial<NorthState>) => void;
 }
@@ -41,6 +62,7 @@ export const useNorth = create<NorthState>()(
       sent: {},
       lastSync: 0,
       lastError: '',
+      account: null,
       syncing: false,
       set: (p) => set(p),
     }),
@@ -56,14 +78,42 @@ export class NorthError extends Error {
   }
 }
 
-async function call<T>(key: string, op: 'habits' | 'entry' | 'set' | 'clear', vars?: object): Promise<T> {
+/** The signed-in person's id, or null (also when the build has no cloud). */
+export const accountId = () => useSync.getState().session?.user.id ?? null;
+
+/** What to show: the account's connection when signed in, else this device's. */
+export function useNorthView() {
+  const n = useNorth();
+  const uid = useSync((s) => s.session?.user.id ?? null);
+  if (uid) {
+    const st = n.account?.userId === uid ? n.account.status : null;
+    return {
+      mode: 'account' as const,
+      known: n.account?.userId === uid,
+      connected: !!st,
+      habitTitle: st?.habitTitle ?? '',
+      since: st?.since ?? 0,
+      lastSync: st?.lastSync ?? 0,
+      lastError: st?.lastError ?? '',
+      syncing: n.syncing || !!st?.syncing,
+    };
+  }
+  return {
+    mode: 'device' as const,
+    known: true,
+    connected: !!(n.key && n.habitId),
+    habitTitle: n.habitTitle,
+    since: n.since,
+    lastSync: n.lastSync,
+    lastError: n.lastError,
+    syncing: n.syncing,
+  };
+}
+
+async function post<T>(headers: Record<string, string>, op: string, vars?: object): Promise<T> {
   let res: Response;
   try {
-    res = await fetch('/api/north', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-north-key': key },
-      body: JSON.stringify({ op, vars }),
-    });
+    res = await fetch('/api/north', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ op, vars }) });
   } catch {
     throw new NorthError("You're offline", 0);
   }
@@ -72,21 +122,61 @@ async function call<T>(key: string, op: 'habits' | 'entry' | 'set' | 'clear', va
   return body as T;
 }
 
-/** The person's duration habits (active ones first) and their day-rollover time. */
-export async function northHabits(key: string) {
-  const r = await call<{ habits: NorthHabit[]; settings: { resetTime?: string | null } | null }>(key, 'habits');
+/** A call with this device's own North key. */
+const withKey = <T>(key: string, op: 'habits' | 'entry' | 'set' | 'clear', vars?: object) => post<T>({ 'x-north-key': key }, op, vars);
+
+/** A call about the account's connection. */
+async function withAccount<T>(op: 'status' | 'habits' | 'connect' | 'disconnect' | 'sync', vars?: object): Promise<T> {
+  const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : null;
+  if (!token) throw new NorthError('Sign in first', 401);
+  return post<T>({ authorization: `Bearer ${token}` }, op, vars);
+}
+
+const setStatus = (userId: string, status: NorthStatus | null) => useNorth.setState({ account: { userId, status } });
+
+/** Ask the server for the account's connection (signed in only). */
+export async function refreshAccount() {
+  const uid = accountId();
+  if (!uid) return;
+  const r = await withAccount<{ status: NorthStatus | null }>('status');
+  if (accountId() === uid) setStatus(uid, r.status);
+}
+
+/** Duration habits (active first) and the day-rollover time: with a new key, or the account's saved one. */
+export async function northHabits(key?: string) {
+  const r = key
+    ? await withKey<{ habits: NorthHabit[]; settings: { resetTime?: string | null } | null }>(key, 'habits').then((x) => ({ habits: x.habits, resetTime: x.settings?.resetTime ?? '' }))
+    : await withAccount<{ habits: NorthHabit[]; resetTime: string }>('habits');
   const habits = r.habits.filter((h) => h.type === 'duration').sort((a, b) => Number(isArchived(a)) - Number(isArchived(b)) || a.title.localeCompare(b.title));
-  return { habits, resetTime: r.settings?.resetTime ?? '' };
+  return { habits, resetTime: r.resetTime ?? '' };
 }
 export const isArchived = (h: NorthHabit) => !!h.status && h.status !== 'active';
 
-/** Change the habit's entry for one day by `delta` seconds (never below zero). */
-async function adjust(key: string, habitId: string, date: string, delta: number) {
-  const { entry } = await call<{ entry: { value: number } | null }>(key, 'entry', { habitId, date });
-  const value = Math.max(0, Math.round((entry?.value ?? 0) + delta));
-  if (value === (entry?.value ?? 0)) return;
-  if (value === 0) await call(key, 'clear', { habitId, date });
-  else await call(key, 'set', { habitId, date, value });
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** Choose the habit to fill. `key` only when it's new (signed in, the saved one is kept otherwise). */
+export async function connectNorth(habit: NorthHabit, since: number, resetTime: string, key?: string) {
+  const uid = accountId();
+  if (uid) {
+    const r = await withAccount<{ status: NorthStatus }>('connect', { key, habitId: habit.id, since, timeZone: timeZone() });
+    setStatus(uid, r.status);
+  } else {
+    const n = useNorth.getState();
+    // The same habit again keeps what was sent; another one starts fresh.
+    if (habit.id === n.habitId) n.set({ key: key || n.key, habitTitle: habit.title, resetTime, since: Math.min(n.since, since), lastError: '' });
+    else n.set({ key: key || n.key, habitId: habit.id, habitTitle: habit.title, resetTime, since, sent: {}, lastError: '', lastSync: 0 });
+  }
+  void syncNorth();
+}
+
+export async function disconnectNorth() {
+  const uid = accountId();
+  if (uid) {
+    await withAccount('disconnect');
+    setStatus(uid, null);
+  } else {
+    useNorth.getState().set({ key: '', habitId: '', habitTitle: '', sent: {}, since: 0, lastError: '', lastSync: 0 });
+  }
 }
 
 let running: Promise<void> | null = null;
@@ -102,7 +192,8 @@ export function syncNorth(): Promise<void> {
     try {
       do {
         again = false;
-        await syncOnce();
+        if (accountId()) await syncAccount();
+        else await syncDevice();
       } while (again);
     } finally {
       running = null;
@@ -111,7 +202,51 @@ export function syncNorth(): Promise<void> {
   return running;
 }
 
-async function syncOnce() {
+/** Signed in: hand over this device's own connection if it had one, then let the server add the time. */
+async function syncAccount() {
+  const uid = accountId();
+  if (!uid || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  const n = useNorth.getState();
+  useNorth.setState({ syncing: true });
+  try {
+    if (n.key && n.habitId) {
+      const r = await withAccount<{ status: NorthStatus }>('connect', {
+        key: n.key,
+        habitId: n.habitId,
+        since: n.since,
+        timeZone: timeZone(),
+        sent: n.sent,
+        merge: true,
+      });
+      setStatus(uid, r.status);
+      useNorth.setState({ key: '', habitId: '', habitTitle: '', sent: {}, since: 0, lastSync: 0, lastError: '' });
+    }
+    // Several calls when there's a lot to send (each call writes a limited number of days).
+    for (let i = 0; i < 8; i++) {
+      const r = await withAccount<{ connected: boolean; busy?: boolean; more?: boolean; status?: NorthStatus | null }>('sync');
+      if (accountId() !== uid) return;
+      setStatus(uid, r.connected ? (r.status ?? null) : null);
+      if (!r.more) break;
+    }
+  } catch (e) {
+    // Leave the last status; the next sync tries again.
+    if (e instanceof NorthError && e.status !== 0) console.warn('North:', e.message);
+  } finally {
+    useNorth.setState({ syncing: false });
+  }
+}
+
+/** Change the habit's entry for one day by `delta` seconds (never below zero). */
+async function adjust(key: string, habitId: string, date: string, delta: number) {
+  const { entry } = await withKey<{ entry: { value: number } | null }>(key, 'entry', { habitId, date });
+  const value = Math.max(0, Math.round((entry?.value ?? 0) + delta));
+  if (value === (entry?.value ?? 0)) return;
+  if (value === 0) await withKey(key, 'clear', { habitId, date });
+  else await withKey(key, 'set', { habitId, date, value });
+}
+
+/** Signed out: this device adds the time itself. */
+async function syncDevice() {
   const s = useNorth.getState();
   if (!s.key || !s.habitId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
   const habitId = s.habitId;
@@ -130,7 +265,7 @@ async function syncOnce() {
       if (e instanceof NorthError && (e.status === 401 || e.status === 0)) break;
     }
   }
-  // Disconnected or switched habits meanwhile: drop this round's bookkeeping.
+  // Disconnected, switched habits or signed in meanwhile: drop this round's bookkeeping.
   if (useNorth.getState().habitId !== habitId) return useNorth.setState({ syncing: false });
   useNorth.setState({ sent: plan.next(done), syncing: false, lastError: error, ...(done.size ? { lastSync: Date.now() } : {}) });
 }
@@ -141,14 +276,14 @@ function soon(ms = 2000) {
   timer = setTimeout(() => void syncNorth(), ms);
 }
 
-/** Call once at startup: syncs when workouts change (here or from another device), on coming back online and on reopening. */
+/** Call once at startup (after initSync). */
 export function initNorth() {
-  // Watches the workouts that count (full rows: a key-only query misses edits).
+  // Signed out: watch this device's workouts (full rows: a key-only query misses edits).
   let watch: { unsubscribe(): void } | undefined;
   let watching = -1;
   const rewatch = () => {
     const { key, habitId, since } = useNorth.getState();
-    const want = key && habitId ? since : -1;
+    const want = key && habitId && !accountId() ? since : -1;
     if (want === watching) return;
     watch?.unsubscribe();
     watch = undefined;
@@ -158,13 +293,26 @@ export function initNorth() {
   };
   rewatch();
   useNorth.subscribe((s, prev) => {
-    if (s.habitId !== prev.habitId || s.key !== prev.key || s.since !== prev.since) {
-      rewatch();
-      soon(300);
+    if (s.habitId !== prev.habitId || s.key !== prev.key || s.since !== prev.since) rewatch();
+  });
+
+  // Signed in: workouts reach the server through the cloud sync, so run after each one. Ask once
+  // per session even when this device last saw no connection: another device may have made one.
+  let askedFor: string | null = null;
+  useSync.subscribe((s, prev) => {
+    const uid = s.session?.user.id ?? null;
+    if (uid !== (prev.session?.user.id ?? null)) rewatch();
+    if (!uid || s.lastSyncedAt === prev.lastSyncedAt || !s.lastSyncedAt) return;
+    const n = useNorth.getState();
+    const linked = n.account?.userId === uid && !!n.account.status;
+    if (linked || askedFor !== uid || (n.key && n.habitId)) {
+      askedFor = uid;
+      soon(500);
     }
   });
-  window.addEventListener('online', () => soon(500));
+
+  window.addEventListener('online', () => !accountId() && soon(500));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') soon(500);
+    if (document.visibilityState === 'visible' && !accountId()) soon(500);
   });
 }

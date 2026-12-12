@@ -2,6 +2,7 @@ import { Nav, NumInput, Toggle, toast } from '../components/ui';
 import { fromDisplayWeight, toDisplayWeight, trimNum } from '../lib/format';
 import { isIOS, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
+import { cloudEnabled } from '../lib/sync';
 
 const SAMPLE = {
   kind: 'workout',
@@ -27,6 +28,7 @@ export function HealthSetup() {
       <div className="tip">
         A web app can't write to Apple Health directly. Instead, Ironwood opens a <b>Shortcut</b> you build once, and hands it the workout details. The Shortcut logs them in Health.
         {!isIOS && <> You're not on an iPhone right now, so the Shortcut won't run here.</>}
+        {cloudEnabled && <> When you're signed in, these settings follow your account to all your devices.</>}
       </div>
 
       <div className="list">
