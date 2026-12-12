@@ -1,7 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { db, onLocalChange, remoteDeletes, SYNC_TABLES, type SyncTable } from '../db';
-import { pickPrefs, readPrefs, SYNCED_PREFS, useSettings } from '../store/settings';
+import { useSettings } from '../store/settings';
+import { missingPrefs, pickPrefs, readPrefs, SYNCED_PREFS } from './prefs';
 import type { Exercise, Folder, Gym, Measurement, Routine, Workout } from '../types';
 import {
   exerciseIn,
@@ -202,6 +203,7 @@ async function syncProfile(userId: string) {
 
   // Synced settings: whichever side changed last wins.
   const remoteAt = data?.prefs_updated_at ? Date.parse(data.prefs_updated_at) : 0;
+  let push = false;
   if (remoteAt > local.prefsUpdatedAt) {
     applyingRemotePrefs = true;
     try {
@@ -209,11 +211,21 @@ async function syncProfile(userId: string) {
     } finally {
       applyingRemotePrefs = false;
     }
+    // Settings the account's copy doesn't have yet (synced since a newer version): fill them in from here.
+    push = missingPrefs(data?.prefs).length > 0;
   } else if (data && (local.prefsUpdatedAt > remoteAt || !remoteAt)) {
-    const at = local.prefsUpdatedAt || Date.now();
-    const { error: e } = await supabase!.from('profiles').update({ prefs: pickPrefs(local), prefs_updated_at: new Date(at).toISOString() }).eq('id', userId);
+    push = true;
+  }
+  if (push && data) {
+    const at = Math.max(useSettings.getState().prefsUpdatedAt || Date.now(), remoteAt + 1);
+    const { error: e } = await supabase!.from('profiles').update({ prefs: pickPrefs(useSettings.getState()), prefs_updated_at: new Date(at).toISOString() }).eq('id', userId);
     if (e) throw new Error(`profile: ${e.message}`);
-    if (!local.prefsUpdatedAt) useSettings.getState().set({ prefsUpdatedAt: at });
+    applyingRemotePrefs = true;
+    try {
+      useSettings.getState().set({ prefsUpdatedAt: at });
+    } finally {
+      applyingRemotePrefs = false;
+    }
   }
 }
 

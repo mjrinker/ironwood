@@ -73,20 +73,3 @@ export const useSettings = create<Settings>()(
   ),
 );
 
-/** Settings that follow the account (profiles.prefs); the newest change wins. */
-export const SYNCED_PREFS = ['healthEnabled', 'healthAutoRun', 'healthWorkoutShortcut', 'healthMeasureShortcut', 'bodyweightKg'] as const;
-export type SyncedPrefs = Pick<Settings, (typeof SYNCED_PREFS)[number]>;
-
-export const pickPrefs = (s: Settings): SyncedPrefs => Object.fromEntries(SYNCED_PREFS.map((k) => [k, s[k]])) as SyncedPrefs;
-
-/** The settings from a profile's prefs that look right (anything else is ignored). */
-export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
-  const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const out: Partial<SyncedPrefs> = {};
-  if (typeof p.healthEnabled === 'boolean') out.healthEnabled = p.healthEnabled;
-  if (typeof p.healthAutoRun === 'boolean') out.healthAutoRun = p.healthAutoRun;
-  if (typeof p.healthWorkoutShortcut === 'string' && p.healthWorkoutShortcut.trim()) out.healthWorkoutShortcut = p.healthWorkoutShortcut.slice(0, 200);
-  if (typeof p.healthMeasureShortcut === 'string' && p.healthMeasureShortcut.trim()) out.healthMeasureShortcut = p.healthMeasureShortcut.slice(0, 200);
-  if (p.bodyweightKg === null || (typeof p.bodyweightKg === 'number' && p.bodyweightKg > 0 && p.bodyweightKg < 1000)) out.bodyweightKg = p.bodyweightKg as number | null;
-  return out;
-}
