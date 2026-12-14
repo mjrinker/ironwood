@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Increments } from '../lib/loads';
+import { deviceUnitDefaults } from '../lib/region';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type DistanceUnit = 'km' | 'mi';
@@ -45,9 +46,8 @@ export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       name: '',
-      weightUnit: 'kg',
-      distanceUnit: 'km',
-      lengthUnit: 'cm',
+      // Imperial in the U.S. on a new device; an account's own units replace these when it syncs.
+      ...deviceUnitDefaults(),
       theme: 'system',
       accent: '',
       bgLight: 'warm',

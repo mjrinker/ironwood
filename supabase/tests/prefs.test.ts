@@ -27,3 +27,10 @@ ok(readPrefs({ bodyweightKg: null }).bodyweightKg === null && readPrefs({ accent
 const missing = missingPrefs({ healthEnabled: true, healthWorkoutShortcut: 'x' });
 ok(missing.includes('weightUnit') && missing.includes('increments') && !missing.includes('healthEnabled'), 'an older copy (Health only) is missing the units');
 ok(missingPrefs(good).length === 0, 'a full copy is missing nothing');
+
+// ── first-run units by location (src/lib/region.ts) ──
+import { inUS, unitDefaults } from '../../src/lib/region.ts';
+ok(unitDefaults('America/Denver', ['en-US']).weightUnit === 'lbs' && unitDefaults('America/New_York', []).distanceUnit === 'mi' && unitDefaults('Pacific/Honolulu', ['en']).lengthUnit === 'in', 'U.S. time zones: imperial');
+ok(inUS('America/Indiana/Indianapolis', []) && inUS('America/Kentucky/Louisville', []) && inUS('America/Anchorage', []) && inUS('US/Eastern', []), 'including the sub-zones and old names');
+ok(unitDefaults('America/Toronto', ['en-US']).weightUnit === 'kg' && !inUS('Europe/London', ['en-US']) && !inUS('America/Mexico_City', ['es-MX']), 'an American-English phone elsewhere: metric');
+ok(inUS('UTC', ['en-US', 'en']) && !inUS('UTC', ['en-GB']) && !inUS(undefined, ['en']), 'no useful time zone: the language region decides');
