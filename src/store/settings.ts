@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Increments } from '../lib/loads';
-import { deviceUnitDefaults } from '../lib/region';
+import { deviceUnitDefaults, type BodyWeightUnit } from '../lib/region';
+export type { BodyWeightUnit };
 
 export type WeightUnit = 'kg' | 'lbs';
 export type DistanceUnit = 'km' | 'mi';
@@ -11,7 +12,10 @@ export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
   name: string;
+  /** Lifting weights. */
   weightUnit: WeightUnit;
+  /** Body weight and lean mass (stone in the UK and Ireland). */
+  bodyWeightUnit: BodyWeightUnit;
   distanceUnit: DistanceUnit;
   lengthUnit: LengthUnit;
   /** For water. */
@@ -51,7 +55,7 @@ export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       name: '',
-      // Imperial in the U.S. on a new device; an account's own units replace these when it syncs.
+      // By where the device is (src/lib/region.ts); an account's own units replace these when it syncs.
       ...deviceUnitDefaults(),
       theme: 'system',
       accent: '',
@@ -75,7 +79,16 @@ export const useSettings = create<Settings>()(
       prefsUpdatedAt: 0,
       set: (patch) => set(patch),
     }),
-    { name: 'ironwood-settings' },
+    {
+      name: 'ironwood-settings',
+      version: 1,
+      // v1 split body weight from lifting weight: keep showing body weight as before.
+      migrate: (persisted, version) => {
+        const s = (persisted ?? {}) as Partial<Settings>;
+        if (version < 1 && !s.bodyWeightUnit) s.bodyWeightUnit = s.weightUnit ?? deviceUnitDefaults().bodyWeightUnit;
+        return s as Settings;
+      },
+    },
   ),
 );
 

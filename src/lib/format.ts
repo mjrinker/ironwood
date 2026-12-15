@@ -1,6 +1,7 @@
-import type { DistanceUnit, LengthUnit, WeightUnit } from '../store/settings';
+import type { BodyWeightUnit, DistanceUnit, LengthUnit, WeightUnit } from '../store/settings';
 
 export const KG_PER_LB = 0.45359237;
+export const KG_PER_ST = 6.35029318;
 export const KM_PER_MI = 1.609344;
 export const CM_PER_IN = 2.54;
 
@@ -14,6 +15,25 @@ export function toDisplayWeight(kg: number, unit: WeightUnit) {
 }
 export function fromDisplayWeight(v: number, unit: WeightUnit) {
   return unit === 'kg' ? v : v * KG_PER_LB;
+}
+/** Body weight in kg, lbs or decimal stone. */
+export function toDisplayBody(kg: number, unit: BodyWeightUnit) {
+  return unit === 'st' ? kg / KG_PER_ST : toDisplayWeight(kg, unit);
+}
+export function fromDisplayBody(v: number, unit: BodyWeightUnit) {
+  return unit === 'st' ? v * KG_PER_ST : fromDisplayWeight(v, unit);
+}
+/** Whole stone and the pounds over (to 0.1 lb), the way stone is written. */
+export function stoneParts(kg: number): [number, number] {
+  const lb = Math.round((kg / KG_PER_LB) * 10) / 10;
+  const st = Math.floor(lb / 14);
+  return [st, Math.round((lb - st * 14) * 10) / 10];
+}
+/** "12 st 4 lb", "81.4 kg", "179.5 lbs". */
+export function fmtBodyWeight(kg: number, unit: BodyWeightUnit) {
+  if (unit !== 'st') return fmtWeight(kg, unit);
+  const [st, lb] = stoneParts(kg);
+  return lb ? `${st} st ${trimNum(lb, 1)} lb` : `${st} st`;
 }
 export function toDisplayDistance(km: number, unit: DistanceUnit) {
   return unit === 'km' ? km : km / KM_PER_MI;

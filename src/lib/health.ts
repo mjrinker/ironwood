@@ -1,7 +1,7 @@
 import { db } from '../db';
 import type { Settings } from '../store/settings';
 import type { Exercise, MeasureKey, Measurement, Workout } from '../types';
-import { KG_PER_LB, CM_PER_IN } from './format';
+import { KG_PER_LB, KG_PER_ST, CM_PER_IN } from './format';
 import { fmtSet } from './setfmt';
 import { healthNutrients, supplementNames } from './intake';
 import { workoutSetCount, workoutVolume } from './stats';
@@ -82,9 +82,11 @@ export function measurementPayload(m: Measurement) {
     dateISO: new Date(m.date).toISOString(),
     weightKg: v.weight ?? null,
     weightLb: v.weight != null ? r1(v.weight / KG_PER_LB) : null,
+    weightSt: v.weight != null ? Math.round((v.weight / KG_PER_ST) * 100) / 100 : null,
     bodyFatPercent: v.bodyFat ?? null,
     leanBodyMassKg: lean ? r1(lean.kg) : null,
     leanBodyMassLb: lean ? r1(lean.kg / KG_PER_LB) : null,
+    leanBodyMassSt: lean ? Math.round((lean.kg / KG_PER_ST) * 100) / 100 : null,
     leanBodyMassEstimated: lean?.estimated ?? false,
     ...Object.fromEntries(LENGTHS.flatMap((k) => [[`${k}Cm`, v[k] ?? null], [`${k}In`, v[k] != null ? r1(v[k]! / CM_PER_IN) : null]])),
   };

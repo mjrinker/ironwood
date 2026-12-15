@@ -5,7 +5,7 @@ import { missingPrefs, pickPrefs, readPrefs, SYNCED_PREFS } from '../../src/lib/
 const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 
 const good = {
-  weightUnit: 'lbs', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
+  weightUnit: 'lbs', bodyWeightUnit: 'st', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
   defaultRest: 120, warmupRest: 0, askEffort: false, weekStartsMonday: false, showRpe: true, askIntake: false,
   increments: { lbs: { dumbbell: 2.5, plate: 2.5 }, kg: { barbell: 1 } },
   healthEnabled: true, healthAutoRun: false, healthWorkoutShortcut: 'Log Lift', healthMeasureShortcut: 'Log Body', bodyweightKg: 82.5,
@@ -29,8 +29,23 @@ ok(missing.includes('weightUnit') && missing.includes('increments') && !missing.
 ok(missingPrefs(good).length === 0, 'a full copy is missing nothing');
 
 // ── first-run units by location (src/lib/region.ts) ──
-import { inUS, unitDefaults } from '../../src/lib/region.ts';
+import { GLOBAL, inUS, OVERRIDES, unitCountry, unitDefaults } from '../../src/lib/region.ts';
 ok(unitDefaults('America/Denver', ['en-US']).weightUnit === 'lbs' && unitDefaults('America/Denver', []).volumeUnit === 'floz' && unitDefaults('Europe/Paris', []).volumeUnit === 'ml' && unitDefaults('America/New_York', []).distanceUnit === 'mi' && unitDefaults('Pacific/Honolulu', ['en']).lengthUnit === 'in', 'U.S. time zones: imperial');
 ok(inUS('America/Indiana/Indianapolis', []) && inUS('America/Kentucky/Louisville', []) && inUS('America/Anchorage', []) && inUS('US/Eastern', []), 'including the sub-zones and old names');
-ok(unitDefaults('America/Toronto', ['en-US']).weightUnit === 'kg' && !inUS('Europe/London', ['en-US']) && !inUS('America/Mexico_City', ['es-MX']), 'an American-English phone elsewhere: metric');
+ok(unitDefaults('America/Mexico_City', ['en-US']).weightUnit === 'kg' && !inUS('Europe/London', ['en-US']) && !inUS('America/Mexico_City', ['es-MX']), 'an American-English phone elsewhere: metric');
 ok(inUS('UTC', ['en-US', 'en']) && !inUS('UTC', ['en-GB']) && !inUS(undefined, ['en']), 'no useful time zone: the language region decides');
+
+const eqU = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+ok(eqU(unitDefaults('Europe/London', ['en-GB']), { weightUnit: 'kg', bodyWeightUnit: 'st', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'ml' }), 'UK: kg at the gym, stone for body weight, miles, inches, mL');
+ok(unitDefaults('Europe/Dublin', []).bodyWeightUnit === 'st' && unitDefaults('Europe/Dublin', []).distanceUnit === 'km', 'Ireland: stone, but km');
+ok(eqU(unitDefaults('America/Toronto', []), { weightUnit: 'lbs', bodyWeightUnit: 'lbs', distanceUnit: 'km', lengthUnit: 'in', volumeUnit: 'ml' }) && unitCountry('America/Vancouver', []) === 'CA' && unitCountry('America/St_Johns', []) === 'CA', 'Canada: pounds and inches, km and mL');
+ok(unitDefaults('Pacific/Guam', []).volumeUnit === 'floz' && unitDefaults('America/Puerto_Rico', []).weightUnit === 'lbs' && unitDefaults('Africa/Monrovia', []).distanceUnit === 'mi', 'U.S. territories and Liberia: U.S. customary');
+ok(eqU(unitDefaults('Europe/Paris', ['fr-FR']), GLOBAL) && eqU(unitDefaults('Asia/Tokyo', []), GLOBAL) && eqU(unitDefaults('Australia/Sydney', ['en-AU']), GLOBAL), 'everywhere else: the global default (kg, km, cm, mL)');
+ok(unitDefaults('UTC', ['en-GB']).bodyWeightUnit === 'st' && unitDefaults('Etc/UTC', ['fr-CA']).weightUnit === 'lbs' && eqU(unitDefaults(undefined, ['de-DE']), GLOBAL) && eqU(unitDefaults('UTC', ['en']), GLOBAL), 'no useful time zone: the language region, else global');
+// Every zone the runtime knows maps to an override country or the global default, and every override country is reachable.
+const zones = (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf('timeZone');
+const reached = new Set(zones.map((z) => unitCountry(z, [])).filter(Boolean));
+const unreached = Object.keys(OVERRIDES).filter((c) => !reached.has(c));
+ok(zones.length > 300 && unreached.length <= 3, `${zones.length} zones; override countries without a zone the runtime lists: ${unreached.join(', ') || 'none'}`);
+ok(Object.values(OVERRIDES).every((o) => Object.keys(o).length > 0 && Object.entries(o).every(([k, v]) => (GLOBAL as unknown as Record<string, string>)[k] !== v)), 'overrides only list what differs from the global default');
+ok(readPrefs({ bodyWeightUnit: 'st' }).bodyWeightUnit === 'st' && readPrefs({ bodyWeightUnit: 'stone' }).bodyWeightUnit === undefined, 'body weight unit syncs (kg, lbs or st)');

@@ -5,6 +5,7 @@ import type { Settings } from '../store/settings';
 
 export const SYNCED_PREFS = [
   'weightUnit',
+  'bodyWeightUnit',
   'distanceUnit',
   'lengthUnit',
   'volumeUnit',
@@ -56,6 +57,7 @@ export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
   const p = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const out: Partial<SyncedPrefs> = {};
   if (oneOf(p.weightUnit, ['kg', 'lbs'] as const)) out.weightUnit = p.weightUnit;
+  if (oneOf(p.bodyWeightUnit, ['kg', 'lbs', 'st'] as const)) out.bodyWeightUnit = p.bodyWeightUnit;
   if (oneOf(p.distanceUnit, ['km', 'mi'] as const)) out.distanceUnit = p.distanceUnit;
   if (oneOf(p.lengthUnit, ['cm', 'in'] as const)) out.lengthUnit = p.lengthUnit;
   if (oneOf(p.volumeUnit, ['ml', 'floz'] as const)) out.volumeUnit = p.volumeUnit;

@@ -31,7 +31,7 @@ export function Settings() {
 
   const north = useNorthView();
   const savedCount = useLiveQuery(() => db.supplements.count(), []) ?? 0;
-  const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'volumeUnit' | 'theme') =>
+  const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'bodyWeightUnit' | 'distanceUnit' | 'lengthUnit' | 'volumeUnit' | 'theme') =>
     actionSheet(
       opts.map(([v, l]) => ({ label: l + (s[key] === v ? '  ✓' : ''), onClick: () => s.set({ [key]: v } as never) })),
       title,
@@ -82,7 +82,8 @@ export function Settings() {
 
       <div className="group-label">Units</div>
       <div className="list">
-        {row('Weight', s.weightUnit, () => choose('Weight', [['kg', 'Kilograms (kg)'], ['lbs', 'Pounds (lbs)']], 'weightUnit'))}
+        {row('Weight', s.weightUnit, () => choose('Weight (lifting)', [['kg', 'Kilograms (kg)'], ['lbs', 'Pounds (lbs)']], 'weightUnit'))}
+        {row('Body Weight', s.bodyWeightUnit, () => choose('Body Weight', [['kg', 'Kilograms (kg)'], ['lbs', 'Pounds (lbs)'], ['st', 'Stone & pounds (st)']], 'bodyWeightUnit'))}
         {row('Distance', s.distanceUnit, () => choose('Distance', [['km', 'Kilometers (km)'], ['mi', 'Miles (mi)']], 'distanceUnit'))}
         {row('Body Measurements', s.lengthUnit, () => choose('Body Measurements', [['cm', 'Centimeters (cm)'], ['in', 'Inches (in)']], 'lengthUnit'))}
         {row('Water', s.volumeUnit === 'floz' ? 'fl oz' : 'mL', () => choose('Water', [['ml', 'Milliliters (mL)'], ['floz', 'Fluid ounces (fl oz)']], 'volumeUnit'))}

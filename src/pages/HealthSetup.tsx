@@ -1,6 +1,6 @@
 import { Icon } from '../components/Icon';
-import { Nav, NumInput, Toggle, toast } from '../components/ui';
-import { fromDisplayWeight, toDisplayWeight, trimNum } from '../lib/format';
+import { Nav, Toggle, toast } from '../components/ui';
+import { BodyWeightInput } from '../components/BodyWeightInput';
 import { isIOS, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
 import { NUTRIENTS } from '../lib/intake';
@@ -32,9 +32,9 @@ const SHORTCUTS: [string, string, 'healthWorkoutShortcut' | 'healthMeasureShortc
 ];
 
 const MEASURE_ROWS: [string, string, string][] = [
-  ['weightKg', 'Weight', 'kg (or weightLb in lb)'],
+  ['weightKg', 'Weight', 'kg (or weightLb in lb, weightSt in st)'],
   ['bodyFatPercent', 'Body Fat Percentage', '%'],
-  ['leanBodyMassKg', 'Lean Body Mass', 'kg (or leanBodyMassLb in lb)'],
+  ['leanBodyMassKg', 'Lean Body Mass', 'kg (or leanBodyMassLb in lb, leanBodyMassSt in st)'],
   ['waistCm', 'Waist Circumference', 'cm (or waistIn in in)'],
 ];
 
@@ -89,13 +89,7 @@ export function HealthSetup() {
                 <div className="t">Body weight for calories</div>
                 <div className="s">Only used if you haven't logged one in Measures</div>
               </div>
-              <div style={{ width: 80 }}>
-                <NumInput
-                  value={s.bodyweightKg != null ? Number(trimNum(toDisplayWeight(s.bodyweightKg, s.weightUnit), 1)) : undefined}
-                  onChange={(v) => s.set({ bodyweightKg: v == null ? null : fromDisplayWeight(v, s.weightUnit) })}
-                  placeholder={s.weightUnit}
-                />
-              </div>
+              <BodyWeightInput kg={s.bodyweightKg ?? undefined} unit={s.bodyWeightUnit} width={80} onChange={(v) => s.set({ bodyweightKg: v ?? null })} />
             </label>
           </>
         )}

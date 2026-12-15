@@ -4,7 +4,8 @@ import { LineChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { actionSheet, confirmDanger, Nav, NumInput, Sheet, toast } from '../components/ui';
 import { db, uid } from '../db';
-import { fmtDate, fromDisplayLength, fromDisplayWeight, toDisplayLength, toDisplayWeight, trimNum } from '../lib/format';
+import { BodyWeightInput } from '../components/BodyWeightInput';
+import { fmtBodyWeight, fmtDate, fromDisplayBody, fromDisplayLength, toDisplayBody, toDisplayLength, trimNum } from '../lib/format';
 import { HEALTH_KEYS, measurementPayload, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
 import type { MeasureKey, Measurement } from '../types';
@@ -38,9 +39,9 @@ export function Measurements() {
   const [editing, setEditing] = useState<Measurement | null>(null);
 
   const mass = (k: MeasureKey) => k === 'weight' || k === 'leanMass';
-  const unit = (k: MeasureKey) => (mass(k) ? settings.weightUnit : k === 'bodyFat' ? '%' : settings.lengthUnit);
-  const toD = (k: MeasureKey, v: number) => (mass(k) ? toDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : toDisplayLength(v, settings.lengthUnit));
-  const fromD = (k: MeasureKey, v: number) => (mass(k) ? fromDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : fromDisplayLength(v, settings.lengthUnit));
+  const unit = (k: MeasureKey) => (mass(k) ? settings.bodyWeightUnit : k === 'bodyFat' ? '%' : settings.lengthUnit);
+  const toD = (k: MeasureKey, v: number) => (mass(k) ? toDisplayBody(v, settings.bodyWeightUnit) : k === 'bodyFat' ? v : toDisplayLength(v, settings.lengthUnit));
+  const fromD = (k: MeasureKey, v: number) => (mass(k) ? fromDisplayBody(v, settings.bodyWeightUnit) : k === 'bodyFat' ? v : fromDisplayLength(v, settings.lengthUnit));
 
   const series = list
     .filter((m) => m.values[metric] != null)
@@ -78,7 +79,7 @@ export function Measurements() {
         ))}
       </div>
       <div className="chart-box">
-        <LineChart key={metric} data={series} format={(v) => `${trimNum(v, 1)} ${unit(metric)}`} />
+        <LineChart key={metric} data={series} format={(v) => (mass(metric) ? fmtBodyWeight(fromD(metric, v), settings.bodyWeightUnit) : `${trimNum(v, 1)} ${unit(metric)}`)} />
       </div>
 
       <div className="pad" style={{ marginTop: 16 }}>
@@ -119,7 +120,7 @@ export function Measurements() {
               </div>
               <div className="s">
                 {(Object.keys(m.values) as MeasureKey[])
-                  .map((k) => `${LABEL[k]} ${trimNum(toD(k, m.values[k]!), 1)}${unit(k) === '%' ? '%' : ' ' + unit(k)}`)
+                  .map((k) => `${LABEL[k]} ${mass(k) ? fmtBodyWeight(m.values[k]!, settings.bodyWeightUnit) : trimNum(toD(k, m.values[k]!), 1) + (unit(k) === '%' ? '%' : ' ' + unit(k))}`)
                   .join(' · ')}
               </div>
             </div>
@@ -147,13 +148,17 @@ export function Measurements() {
                 <div className="grow" style={{ fontSize: 15 }}>
                   {LABEL[k]}
                 </div>
-                <div style={{ width: 90 }}>
-                  <NumInput
-                    value={editing.values[k] != null ? Number(trimNum(toD(k, editing.values[k]!), 1)) : undefined}
-                    onChange={(v) => setEditing((e) => e && { ...e, values: { ...e.values, [k]: v == null ? undefined : fromD(k, v) } })}
-                    placeholder={unit(k)}
-                  />
-                </div>
+                {mass(k) ? (
+                  <BodyWeightInput kg={editing.values[k]} unit={settings.bodyWeightUnit} onChange={(v) => setEditing((e) => e && { ...e, values: { ...e.values, [k]: v } })} />
+                ) : (
+                  <div style={{ width: 90 }}>
+                    <NumInput
+                      value={editing.values[k] != null ? Number(trimNum(toD(k, editing.values[k]!), 1)) : undefined}
+                      onChange={(v) => setEditing((e) => e && { ...e, values: { ...e.values, [k]: v == null ? undefined : fromD(k, v) } })}
+                      placeholder={unit(k)}
+                    />
+                  </div>
+                )}
               </label>
             ))}
             <div className="pad" style={{ paddingTop: 12 }}>
