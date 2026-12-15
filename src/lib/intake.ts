@@ -142,6 +142,29 @@ export function healthTotals(intake: Intake | null | undefined) {
   } as { waterMl: number; waterFlOz: number; supplements: string } & Record<string, number>;
 }
 
+/** When each timing is logged in Health: 15 minutes before the start, the middle of the workout, the end. */
+export const BEFORE_LEAD_MS = 15 * 60_000;
+export function timingAt(timing: IntakeTiming, start: number, end: number): number {
+  if (timing === 'before') return start - BEFORE_LEAD_MS;
+  if (timing === 'during') return Math.round(start + (Math.max(end, start) - start) / 2);
+  return end;
+}
+
+/**
+ * The Health samples, one per timing that has something: when (ms) plus that timing's totals
+ * (every key, 0 when none) and names. Water goes with "during", the middle of the workout.
+ */
+export function intakeByTiming(intake: Intake | null | undefined, start: number, end: number) {
+  const out: { timing: IntakeTiming; at: number; waterMl: number; supplements: string; [k: string]: number | string }[] = [];
+  for (const [timing] of TIMINGS) {
+    const items = (intake?.items ?? []).filter((it) => it.timing === timing);
+    const waterMl = timing === 'during' ? intake?.waterMl : undefined;
+    if (!items.length && !waterMl) continue;
+    out.push({ timing, at: timingAt(timing, start, end), ...healthTotals({ waterMl, items }) });
+  }
+  return out;
+}
+
 // ---- storage shape (snake_case, like the rest of the server's columns)
 
 export function intakeOut(i: Intake | null | undefined) {

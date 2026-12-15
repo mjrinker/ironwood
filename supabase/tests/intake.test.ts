@@ -3,7 +3,7 @@
 // through the real sync functions.
 // @ts-expect-error -- plain JS module shared by the database tests
 import { createDb } from './setup.mjs';
-import { healthTotals, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
+import { healthTotals, intakeByTiming, timingAt, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
 import { workoutIn, workoutOut } from '../../src/lib/mapping.ts';
 import type { Workout } from '../../src/types.ts';
 
@@ -25,6 +25,18 @@ ok(h.sodiumMg === 0 && h.creatineG === 0 && h.potassiumMg === 0, 'every key ther
 ok(h.supplements === 'Before: Ghost Legend\nAfter: Optimum Gold Standard Whey ×1.5', 'names for a note');
 const none = healthTotals(null);
 ok(none.waterMl === 0 && none.proteinG === 0 && none.supplements === '', 'no intake: all zero');
+// ---- one Health entry per timing
+const S = Date.UTC(2026, 11, 9, 13, 0), E = S + 60 * 60_000;
+ok(timingAt('before', S, E) === S - 15 * 60_000 && timingAt('during', S, E) === S + 30 * 60_000 && timingAt('after', S, E) === E, 'before: 15 min before the start; during: the middle; after: the end');
+const mid = { timing: 'during' as const, kind: 'electrolytes' as const, brand: 'LMNT', product: '', serving: '1 stick', servings: 1, per: { sodium_mg: 1000 } };
+const by = intakeByTiming({ waterMl: 900, items: [pre, mid, whey] }, S, E);
+ok(by.map((x) => x.timing).join() === 'before,during,after', 'one entry per timing, in order');
+ok(by[0].caffeineMg === 250 && by[0].proteinG === 0 && by[0].waterMl === 0 && by[0].at === S - 15 * 60_000 && by[0].supplements === 'Before: Ghost Legend', 'before: just the pre-workout, 15 min before');
+ok(by[1].sodiumMg === 1000 && by[1].waterMl === 900 && by[1].waterFlOz === 30.4 && by[1].caffeineMg === 0 && by[1].at === S + 30 * 60_000, 'during: electrolytes and the water, at the middle');
+ok(by[2].proteinG === 36 && by[2].energyKcal === 180 && by[2].sodiumMg === 0 && by[2].at === E, 'after: the protein, at the end');
+const waterOnly = intakeByTiming({ waterMl: 500, items: [] }, S, E);
+ok(waterOnly.length === 1 && waterOnly[0].timing === 'during' && waterOnly[0].waterMl === 500, 'only water: one entry, during');
+ok(intakeByTiming({ items: [whey] }, S, E).map((x) => x.timing).join() === 'after' && intakeByTiming(null, S, E).length === 0, 'timings with nothing are left out');
 ok(fmtWater(750, 'ml') === '750 mL' && fmtWater(1500, 'ml') === '1.5 L' && fmtWater(16 * ML_PER_FLOZ, 'floz') === '16 fl oz', 'water shown in mL, L or fl oz');
 
 // ---- storage shape
