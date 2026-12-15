@@ -27,7 +27,7 @@ const SAMPLE = {
 
 /** Ready-made Shortcuts: name, iCloud link, and the setting that holds the name. */
 const SHORTCUTS: [string, string, 'healthWorkoutShortcut' | 'healthMeasureShortcut'][] = [
-  ['Ironwood Workout', 'https://www.icloud.com/shortcuts/c99785b5c05c4b08af82f73228d49b94', 'healthWorkoutShortcut'],
+  ['Ironwood Workout', 'https://www.icloud.com/shortcuts/51ed3aacf93c48f0a7258c0e5d4a04ff', 'healthWorkoutShortcut'],
   ['Ironwood Measurement', 'https://www.icloud.com/shortcuts/866f2e531592494687ea8ee8d7498925', 'healthMeasureShortcut'],
 ];
 
