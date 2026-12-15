@@ -7,6 +7,7 @@ export const SYNCED_PREFS = [
   'weightUnit',
   'distanceUnit',
   'lengthUnit',
+  'volumeUnit',
   'theme',
   'accent',
   'bgLight',
@@ -16,6 +17,7 @@ export const SYNCED_PREFS = [
   'askEffort',
   'weekStartsMonday',
   'showRpe',
+  'askIntake',
   'increments',
   'healthEnabled',
   'healthAutoRun',
@@ -56,13 +58,14 @@ export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
   if (oneOf(p.weightUnit, ['kg', 'lbs'] as const)) out.weightUnit = p.weightUnit;
   if (oneOf(p.distanceUnit, ['km', 'mi'] as const)) out.distanceUnit = p.distanceUnit;
   if (oneOf(p.lengthUnit, ['cm', 'in'] as const)) out.lengthUnit = p.lengthUnit;
+  if (oneOf(p.volumeUnit, ['ml', 'floz'] as const)) out.volumeUnit = p.volumeUnit;
   if (oneOf(p.theme, ['system', 'light', 'dark'] as const)) out.theme = p.theme;
   if (p.accent === '' || (typeof p.accent === 'string' && /^#[0-9a-f]{6}$/i.test(p.accent))) out.accent = p.accent;
   if (typeof p.bgLight === 'string' && /^[a-z]{1,20}$/.test(p.bgLight)) out.bgLight = p.bgLight;
   if (typeof p.bgDark === 'string' && /^[a-z]{1,20}$/.test(p.bgDark)) out.bgDark = p.bgDark;
   if (seconds(p.defaultRest)) out.defaultRest = p.defaultRest;
   if (seconds(p.warmupRest)) out.warmupRest = p.warmupRest;
-  for (const k of ['askEffort', 'weekStartsMonday', 'showRpe', 'healthEnabled', 'healthAutoRun'] as const) {
+  for (const k of ['askEffort', 'weekStartsMonday', 'showRpe', 'askIntake', 'healthEnabled', 'healthAutoRun'] as const) {
     if (typeof p[k] === 'boolean') out[k] = p[k];
   }
   const inc = increments(p.increments);

@@ -3,6 +3,7 @@ import type { Settings } from '../store/settings';
 import type { Exercise, Measurement, Workout } from '../types';
 import { KG_PER_LB, CM_PER_IN } from './format';
 import { fmtSet } from './setfmt';
+import { healthTotals } from './intake';
 import { workoutSetCount, workoutVolume } from './stats';
 
 /*
@@ -52,6 +53,10 @@ export async function workoutPayload(w: Workout, exMap: Map<string, Exercise>, s
     volumeKg: Math.round(volume),
     volumeLb: Math.round(volume / KG_PER_LB),
     summary: lines.join('\n'),
+    // Supplements and water: totals for the Shortcut's "Log Health Sample" actions (0 when none),
+    // logged at the end of the workout.
+    intakeDate: localStamp(w.end),
+    ...healthTotals(w.intake),
   };
 }
 

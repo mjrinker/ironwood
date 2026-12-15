@@ -6,6 +6,7 @@ import { deviceUnitDefaults } from '../lib/region';
 export type WeightUnit = 'kg' | 'lbs';
 export type DistanceUnit = 'km' | 'mi';
 export type LengthUnit = 'cm' | 'in';
+export type VolumeUnit = 'ml' | 'floz';
 export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
@@ -13,6 +14,8 @@ export interface Settings {
   weightUnit: WeightUnit;
   distanceUnit: DistanceUnit;
   lengthUnit: LengthUnit;
+  /** For water. */
+  volumeUnit: VolumeUnit;
   theme: Theme;
   /** Accent color as #rrggbb; '' is the default wood. */
   accent: string;
@@ -27,6 +30,8 @@ export interface Settings {
   askEffort: boolean;
   weekStartsMonday: boolean;
   showRpe: boolean;
+  /** Ask about supplements and water when saving a workout. */
+  askIntake: boolean;
   /** Apple Health via Shortcuts */
   healthEnabled: boolean;
   healthWorkoutShortcut: string;
@@ -59,6 +64,7 @@ export const useSettings = create<Settings>()(
       askEffort: true,
       weekStartsMonday: true,
       showRpe: false,
+      askIntake: true,
       healthEnabled: false,
       healthWorkoutShortcut: 'Ironwood Workout',
       healthMeasureShortcut: 'Ironwood Measurement',

@@ -17,10 +17,11 @@ export interface UnitDefaults {
   weightUnit: 'kg' | 'lbs';
   distanceUnit: 'km' | 'mi';
   lengthUnit: 'cm' | 'in';
+  volumeUnit: 'ml' | 'floz';
 }
 
 export function unitDefaults(timeZone: string | undefined, languages: readonly string[]): UnitDefaults {
-  return inUS(timeZone, languages) ? { weightUnit: 'lbs', distanceUnit: 'mi', lengthUnit: 'in' } : { weightUnit: 'kg', distanceUnit: 'km', lengthUnit: 'cm' };
+  return inUS(timeZone, languages) ? { weightUnit: 'lbs', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz' } : { weightUnit: 'kg', distanceUnit: 'km', lengthUnit: 'cm', volumeUnit: 'ml' };
 }
 
 /** For this device. */

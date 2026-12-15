@@ -2,6 +2,7 @@ import { Nav, NumInput, Toggle, toast } from '../components/ui';
 import { fromDisplayWeight, toDisplayWeight, trimNum } from '../lib/format';
 import { isIOS, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
+import { NUTRIENTS } from '../lib/intake';
 import { cloudEnabled } from '../lib/sync';
 
 const SAMPLE = {
@@ -14,7 +15,29 @@ const SAMPLE = {
   sets: 18,
   volumeKg: 9850,
   summary: 'Bench Press (Barbell): 100kg × 8, …',
+  // Supplements and water
+  intakeDate: '2026-12-09 08:04:00',
+  waterMl: 750,
+  waterFlOz: 25.4,
+  energyKcal: 130,
+  proteinG: 25,
+  carbsG: 3,
+  sugarG: 1,
+  fatG: 1.5,
+  caffeineMg: 200,
+  creatineG: 5,
+  aminosG: 0,
+  sodiumMg: 160,
+  potassiumMg: 0,
+  magnesiumMg: 0,
+  calciumMg: 0,
+  supplements: 'Before: Pre-Workout\nAfter: Whey Protein',
 };
+
+const INTAKE_ROWS: [string, string, string][] = [
+  ['waterMl', 'Water', 'mL (or waterFlOz in fl oz)'],
+  ...NUTRIENTS.filter((n) => n.health).map((n): [string, string, string] => [n.payload, n.health!, n.unit === 'kcal' ? 'kcal (Cal)' : n.unit]),
+];
 
 export function HealthSetup() {
   const s = useSettings();
@@ -125,6 +148,42 @@ export function HealthSetup() {
       <p className="pad faint" style={{ fontSize: 12 }}>
         Also included: <code>startISO</code>, <code>endISO</code>, <code>durationSeconds</code> and <code>volumeLb</code>. Calories are a rough estimate (5 METs × body weight × hours) and are <code>null</code> if no body weight is known.
       </p>
+
+      <div className="section-head">
+        <h2>Supplements & Water</h2>
+      </div>
+      <p className="pad" style={{ fontSize: 14, marginTop: 0 }}>
+        The workout data also has totals for the water and supplements you logged, so the same Shortcut can add them to Health. Every total is there, as <code>0</code> when there's none, so each one needs an <b>If</b>. Add only the ones you care about.
+      </p>
+      <ol className="steps">
+        <li>
+          In <code>{s.healthWorkoutShortcut}</code>, after <b>Log Workout</b>, add <b>Get Dictionary Value</b> → key <code>intakeDate</code>, then <b>Get Dates from Input</b> on it. That's the end of the workout.
+        </li>
+        <li>
+          Add <b>Get Dictionary Value</b> → key <code>waterMl</code> (from the dictionary in step 2 above), then <b>If</b> <i>Dictionary Value</i> <b>is greater than</b> <code>0</code>.
+        </li>
+        <li>
+          Inside the If, add <b>Log Health Sample</b>: Type <b>Water</b>, Value <i>Dictionary Value</i>, Unit <b>mL</b>, Date <i>Dates</i>. Close with <b>End If</b>.
+        </li>
+        <li>Repeat steps 2–3 for each of these:</li>
+      </ol>
+      <div className="list" style={{ margin: '0 16px' }}>
+        {INTAKE_ROWS.map(([key, type, unit]) => (
+          <div key={key} className="list-row">
+            <div className="grow">
+              <div className="t">
+                <code>{key}</code>
+              </div>
+            </div>
+            <span className="val">
+              {type} · {unit}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="tip" style={{ marginTop: 12 }}>
+        Creatine and amino acids have no place in Health; they're in <code>creatineG</code> and <code>aminosG</code>, and every supplement's name is in <code>supplements</code> (handy for a note). <b>Send to Apple Health again</b> on a workout logs these again, like the workout itself.
+      </div>
 
       <div className="section-head">
         <h2>Measurement Shortcut</h2>

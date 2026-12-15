@@ -29,7 +29,7 @@ export function Settings() {
   const session = useSync((x) => x.session);
 
   const north = useNorthView();
-  const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'theme') =>
+  const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'volumeUnit' | 'theme') =>
     actionSheet(
       opts.map(([v, l]) => ({ label: l + (s[key] === v ? '  ✓' : ''), onClick: () => s.set({ [key]: v } as never) })),
       title,
@@ -83,6 +83,7 @@ export function Settings() {
         {row('Weight', s.weightUnit, () => choose('Weight', [['kg', 'Kilograms (kg)'], ['lbs', 'Pounds (lbs)']], 'weightUnit'))}
         {row('Distance', s.distanceUnit, () => choose('Distance', [['km', 'Kilometers (km)'], ['mi', 'Miles (mi)']], 'distanceUnit'))}
         {row('Body Measurements', s.lengthUnit, () => choose('Body Measurements', [['cm', 'Centimeters (cm)'], ['in', 'Inches (in)']], 'lengthUnit'))}
+        {row('Water', s.volumeUnit === 'floz' ? 'fl oz' : 'mL', () => choose('Water', [['ml', 'Milliliters (mL)'], ['floz', 'Fluid ounces (fl oz)']], 'volumeUnit'))}
       </div>
 
       <div className="group-label">Workouts</div>
@@ -91,6 +92,7 @@ export function Settings() {
         {row('Warm-up Rest', s.warmupRest ? fmtRest(s.warmupRest) : 'Off', () => setWarmSheet(true))}
         {row('Gym & Equipment', gym ? gym.name : 'Set up', () => nav('/settings/gyms'))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
+        {toggleRow('Supplements & Water', s.askIntake, (v) => s.set({ askIntake: v }), 'Log what you took before, during and after when saving a workout')}
         {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
         {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}

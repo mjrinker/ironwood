@@ -1,0 +1,222 @@
+// Supplements and water logged with a workout: the pure part (types, totals, checks, history).
+
+export type IntakeTiming = 'before' | 'during' | 'after';
+export const TIMINGS: [IntakeTiming, string][] = [
+  ['before', 'Before'],
+  ['during', 'During'],
+  ['after', 'After'],
+];
+
+export type SupplementKind = 'protein' | 'preworkout' | 'creatine' | 'electrolytes' | 'aminos' | 'carbs' | 'caffeine' | 'other';
+
+export type NutrientKey =
+  | 'calories_kcal'
+  | 'protein_g'
+  | 'carbs_g'
+  | 'sugar_g'
+  | 'fat_g'
+  | 'caffeine_mg'
+  | 'creatine_g'
+  | 'aminos_g'
+  | 'sodium_mg'
+  | 'potassium_mg'
+  | 'magnesium_mg'
+  | 'calcium_mg';
+
+/** Amounts in one serving. */
+export type Nutrients = Partial<Record<NutrientKey, number>>;
+
+export interface IntakeItem {
+  timing: IntakeTiming;
+  kind: SupplementKind;
+  brand: string;
+  product: string;
+  /** What one serving is, in the person's words ("1 scoop", "1 can"). */
+  serving: string;
+  /** How many servings were taken. */
+  servings: number;
+  per: Nutrients;
+}
+
+export interface Intake {
+  waterMl?: number;
+  items: IntakeItem[];
+}
+
+export interface NutrientInfo {
+  key: NutrientKey;
+  label: string;
+  unit: 'kcal' | 'g' | 'mg';
+  /** The Apple Health type the Shortcut logs it as, when Health has one. */
+  health?: string;
+  /** The payload key the Shortcut reads. */
+  payload: string;
+}
+
+export const NUTRIENTS: NutrientInfo[] = [
+  { key: 'calories_kcal', label: 'Calories', unit: 'kcal', health: 'Dietary Energy', payload: 'energyKcal' },
+  { key: 'protein_g', label: 'Protein', unit: 'g', health: 'Protein', payload: 'proteinG' },
+  { key: 'carbs_g', label: 'Carbs', unit: 'g', health: 'Carbohydrates', payload: 'carbsG' },
+  { key: 'sugar_g', label: 'Sugar', unit: 'g', health: 'Dietary Sugar', payload: 'sugarG' },
+  { key: 'fat_g', label: 'Fat', unit: 'g', health: 'Total Fat', payload: 'fatG' },
+  { key: 'caffeine_mg', label: 'Caffeine', unit: 'mg', health: 'Caffeine', payload: 'caffeineMg' },
+  { key: 'creatine_g', label: 'Creatine', unit: 'g', payload: 'creatineG' },
+  { key: 'aminos_g', label: 'Amino Acids (BCAA/EAA)', unit: 'g', payload: 'aminosG' },
+  { key: 'sodium_mg', label: 'Sodium', unit: 'mg', health: 'Sodium', payload: 'sodiumMg' },
+  { key: 'potassium_mg', label: 'Potassium', unit: 'mg', health: 'Potassium', payload: 'potassiumMg' },
+  { key: 'magnesium_mg', label: 'Magnesium', unit: 'mg', health: 'Magnesium', payload: 'magnesiumMg' },
+  { key: 'calcium_mg', label: 'Calcium', unit: 'mg', health: 'Calcium', payload: 'calciumMg' },
+];
+export const NUTRIENT = Object.fromEntries(NUTRIENTS.map((n) => [n.key, n])) as Record<NutrientKey, NutrientInfo>;
+
+export interface KindInfo {
+  kind: SupplementKind;
+  label: string;
+  /** The fields shown straight away; the rest are a tap away. */
+  fields: NutrientKey[];
+  serving: string;
+}
+
+export const KINDS: KindInfo[] = [
+  { kind: 'protein', label: 'Protein', fields: ['protein_g', 'calories_kcal', 'carbs_g', 'fat_g'], serving: '1 scoop' },
+  { kind: 'preworkout', label: 'Pre-Workout', fields: ['caffeine_mg', 'calories_kcal', 'creatine_g'], serving: '1 scoop' },
+  { kind: 'creatine', label: 'Creatine', fields: ['creatine_g'], serving: '1 scoop' },
+  { kind: 'electrolytes', label: 'Electrolytes', fields: ['sodium_mg', 'potassium_mg', 'magnesium_mg', 'sugar_g'], serving: '1 packet' },
+  { kind: 'aminos', label: 'BCAA / EAA', fields: ['aminos_g', 'calories_kcal'], serving: '1 scoop' },
+  { kind: 'carbs', label: 'Carbs / Energy Gel', fields: ['carbs_g', 'calories_kcal', 'sugar_g', 'caffeine_mg'], serving: '1 gel' },
+  { kind: 'caffeine', label: 'Caffeine / Coffee', fields: ['caffeine_mg'], serving: '1 cup' },
+  { kind: 'other', label: 'Other', fields: ['calories_kcal', 'protein_g', 'carbs_g'], serving: '1 serving' },
+];
+export const KIND = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<SupplementKind, KindInfo>;
+
+export const ML_PER_FLOZ = 29.5735;
+export type VolumeUnit = 'ml' | 'floz';
+export const toDisplayVolume = (ml: number, unit: VolumeUnit) => (unit === 'floz' ? ml / ML_PER_FLOZ : ml);
+export const fromDisplayVolume = (v: number, unit: VolumeUnit) => (unit === 'floz' ? v * ML_PER_FLOZ : v);
+export function fmtWater(ml: number, unit: VolumeUnit) {
+  if (unit === 'floz') return `${Math.round(ml / ML_PER_FLOZ)} fl oz`;
+  return ml >= 1000 ? `${Math.round(ml / 100) / 10} L` : `${Math.round(ml)} mL`;
+}
+/** Quick-add amounts, in mL. */
+export const WATER_STEPS: Record<VolumeUnit, number[]> = {
+  ml: [250, 500, 1000],
+  floz: [8, 16, 32].map((oz) => oz * ML_PER_FLOZ),
+};
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/** Totals across every item (amount per serving × servings). */
+export function totals(intake: Intake | null | undefined): Nutrients {
+  const out: Nutrients = {};
+  for (const it of intake?.items ?? []) {
+    for (const [k, v] of Object.entries(it.per) as [NutrientKey, number][]) {
+      if (v) out[k] = round((out[k] ?? 0) + v * it.servings);
+    }
+  }
+  return out;
+}
+
+/** "25 g protein · 200 mg caffeine" (the largest few). */
+export function fmtNutrients(n: Nutrients, max = 3) {
+  const order = NUTRIENTS.filter((x) => n[x.key]);
+  const parts = order.slice(0, max).map((x) => `${round(n[x.key]!)} ${x.unit} ${x.key === 'calories_kcal' ? '' : x.label.toLowerCase()}`.trim());
+  return parts.join(' · ') + (order.length > max ? ' …' : '');
+}
+
+export const itemName = (it: Pick<IntakeItem, 'brand' | 'product' | 'kind'>) =>
+  [it.brand, it.product].map((s) => s.trim()).filter(Boolean).join(' ') || KIND[it.kind].label;
+
+export const isEmpty = (i: Intake | null | undefined) => !i || (!i.waterMl && !i.items.length);
+
+/** What the Apple Health Shortcut gets: every total (0 when none), so it can check each with "If > 0". */
+export function healthTotals(intake: Intake | null | undefined) {
+  const t = totals(intake);
+  const ml = Math.round(intake?.waterMl ?? 0);
+  return {
+    waterMl: ml,
+    waterFlOz: round(ml / ML_PER_FLOZ),
+    ...Object.fromEntries(NUTRIENTS.map((n) => [n.payload, t[n.key] ?? 0])),
+    supplements: (intake?.items ?? [])
+      .map((it) => `${TIMINGS.find(([k]) => k === it.timing)![1]}: ${itemName(it)}${it.servings !== 1 ? ` ×${it.servings}` : ''}`)
+      .join('\n'),
+  } as { waterMl: number; waterFlOz: number; supplements: string } & Record<string, number>;
+}
+
+// ---- storage shape (snake_case, like the rest of the server's columns)
+
+export function intakeOut(i: Intake | null | undefined) {
+  if (isEmpty(i)) return null;
+  return {
+    water_ml: i!.waterMl ? Math.round(i!.waterMl) : null,
+    items: i!.items.map((it) => ({ timing: it.timing, kind: it.kind, brand: it.brand, product: it.product, serving: it.serving, servings: it.servings, per: it.per })),
+  };
+}
+
+const TIMING_KEYS = TIMINGS.map(([k]) => k) as string[];
+const text = (v: unknown, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
+const amount = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined);
+
+/** Reads a stored intake, dropping anything that doesn't look right. */
+export function intakeIn(raw: unknown): Intake | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const items: IntakeItem[] = [];
+  for (const x of Array.isArray(r.items) ? r.items.slice(0, 40) : []) {
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    const per: Nutrients = {};
+    const p = (o.per && typeof o.per === 'object' ? o.per : {}) as Record<string, unknown>;
+    for (const n of NUTRIENTS) {
+      const v = amount(p[n.key], n.unit === 'mg' ? 100_000 : 10_000);
+      if (v) per[n.key] = v;
+    }
+    items.push({
+      timing: TIMING_KEYS.includes(o.timing as string) ? (o.timing as IntakeTiming) : 'before',
+      kind: (o.kind as string) in KIND ? (o.kind as SupplementKind) : 'other',
+      brand: text(o.brand),
+      product: text(o.product),
+      serving: text(o.serving, 40),
+      servings: amount(o.servings, 100) ?? 1,
+      per,
+    });
+  }
+  const waterMl = amount(r.water_ml, 20_000);
+  const out: Intake = { ...(waterMl ? { waterMl } : {}), items };
+  return isEmpty(out) ? null : out;
+}
+
+// ---- products you've had before
+
+export interface Product {
+  kind: SupplementKind;
+  brand: string;
+  product: string;
+  serving: string;
+  per: Nutrients;
+  /** When it was last taken, and how. */
+  last: number;
+  servings: number;
+  timing: IntakeTiming;
+}
+
+const productKey = (it: Pick<IntakeItem, 'kind' | 'brand' | 'product'>) => `${it.kind}|${it.brand.trim().toLowerCase()}|${it.product.trim().toLowerCase()}`;
+
+/** Every product in past workouts, most recent first, as last entered. */
+export function pastProducts(workouts: { start: number; intake?: Intake | null }[]): Product[] {
+  const seen = new Map<string, Product>();
+  for (const w of [...workouts].sort((a, b) => b.start - a.start)) {
+    for (const it of w.intake?.items ?? []) {
+      const k = productKey(it);
+      if (!seen.has(k) && (it.brand.trim() || it.product.trim())) {
+        seen.set(k, { kind: it.kind, brand: it.brand, product: it.product, serving: it.serving, per: it.per, last: w.start, servings: it.servings, timing: it.timing });
+      }
+    }
+  }
+  return [...seen.values()];
+}
+
+/** The most recent earlier workout's supplements, for "Same as last time". */
+export function lastIntake(workouts: { start: number; intake?: Intake | null }[], before = Infinity): Intake | null {
+  const prev = workouts.filter((w) => w.start < before && w.intake?.items.length).sort((a, b) => b.start - a.start)[0];
+  return prev?.intake ? { items: prev.intake.items.map((it) => ({ ...it, per: { ...it.per } })) } : null;
+}

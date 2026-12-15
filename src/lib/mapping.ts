@@ -1,6 +1,7 @@
 // Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
 import type { Exercise, Folder, Gym, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
 
+import { intakeIn, intakeOut } from './intake.ts';
 import { normalRange } from './progression.ts';
 
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
@@ -56,6 +57,7 @@ export function workoutOut(w: Workout, deletedAt?: number) {
     program_week: w.programWeek ?? null,
     health_synced_at: iso(w.healthSyncedAt),
     deleted_at: iso(deletedAt),
+    intake: intakeOut(w.intake),
     exercises: exercisesOut(w.exercises, 'workout'),
   };
 }
@@ -180,6 +182,7 @@ function exercisesIn(rows: Row[] | undefined, setsKey: string, done: boolean): W
 
 export function workoutIn(r: Row): Workout {
   const exercises = exercisesIn(r.workout_exercises, 'workout_sets', true);
+  const intake = intakeIn(r.intake);
   return {
     id: r.id,
     name: r.name,
@@ -189,6 +192,7 @@ export function workoutIn(r: Row): Workout {
     routineId: r.routine_id ?? null,
     ...(r.program_week != null ? { programWeek: r.program_week } : {}),
     healthSyncedAt: ms(r.health_synced_at),
+    ...(intake ? { intake } : {}),
     exercises,
     exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
   };

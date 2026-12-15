@@ -5,8 +5,8 @@ import { missingPrefs, pickPrefs, readPrefs, SYNCED_PREFS } from '../../src/lib/
 const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 
 const good = {
-  weightUnit: 'lbs', distanceUnit: 'mi', lengthUnit: 'in', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
-  defaultRest: 120, warmupRest: 0, askEffort: false, weekStartsMonday: false, showRpe: true,
+  weightUnit: 'lbs', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
+  defaultRest: 120, warmupRest: 0, askEffort: false, weekStartsMonday: false, showRpe: true, askIntake: false,
   increments: { lbs: { dumbbell: 2.5, plate: 2.5 }, kg: { barbell: 1 } },
   healthEnabled: true, healthAutoRun: false, healthWorkoutShortcut: 'Log Lift', healthMeasureShortcut: 'Log Body', bodyweightKg: 82.5,
 };
@@ -30,7 +30,7 @@ ok(missingPrefs(good).length === 0, 'a full copy is missing nothing');
 
 // ── first-run units by location (src/lib/region.ts) ──
 import { inUS, unitDefaults } from '../../src/lib/region.ts';
-ok(unitDefaults('America/Denver', ['en-US']).weightUnit === 'lbs' && unitDefaults('America/New_York', []).distanceUnit === 'mi' && unitDefaults('Pacific/Honolulu', ['en']).lengthUnit === 'in', 'U.S. time zones: imperial');
+ok(unitDefaults('America/Denver', ['en-US']).weightUnit === 'lbs' && unitDefaults('America/Denver', []).volumeUnit === 'floz' && unitDefaults('Europe/Paris', []).volumeUnit === 'ml' && unitDefaults('America/New_York', []).distanceUnit === 'mi' && unitDefaults('Pacific/Honolulu', ['en']).lengthUnit === 'in', 'U.S. time zones: imperial');
 ok(inUS('America/Indiana/Indianapolis', []) && inUS('America/Kentucky/Louisville', []) && inUS('America/Anchorage', []) && inUS('US/Eastern', []), 'including the sub-zones and old names');
 ok(unitDefaults('America/Toronto', ['en-US']).weightUnit === 'kg' && !inUS('Europe/London', ['en-US']) && !inUS('America/Mexico_City', ['es-MX']), 'an American-English phone elsewhere: metric');
 ok(inUS('UTC', ['en-US', 'en']) && !inUS('UTC', ['en-GB']) && !inUS(undefined, ['en']), 'no useful time zone: the language region decides');

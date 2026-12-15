@@ -2,11 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExerciseEditor } from '../components/ExerciseEditor';
+import { IntakeEditor } from '../components/IntakeEditor';
 import { NumInput, toast } from '../components/ui';
 import { db } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { completedOnly } from '../lib/ops';
 import type { WorkoutExercise } from '../types';
+import { isEmpty, type Intake } from '../lib/intake';
+import { useSettings } from '../store/settings';
 import { toLocalInput } from './SaveWorkout';
 
 export function EditWorkout() {
@@ -21,6 +24,8 @@ export function EditWorkout() {
   const [minutes, setMinutes] = useState<number | undefined>(0);
   const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
   const [ready, setReady] = useState(false);
+  const [intake, setIntake] = useState<Intake>({ items: [] });
+  const askIntake = useSettings((s) => s.askIntake);
 
   useEffect(() => {
     if (w && !ready) {
@@ -29,6 +34,7 @@ export function EditWorkout() {
       setStart(w.start);
       setMinutes(Math.round((w.end - w.start) / 60000));
       setExercises(w.exercises);
+      setIntake(w.intake ?? { items: [] });
       setReady(true);
     }
   }, [w, ready]);
@@ -45,6 +51,7 @@ export function EditWorkout() {
       end: start + Math.max(1, minutes ?? 1) * 60000,
       exercises: ex,
       exerciseIds: [...new Set(ex.map((e) => e.exerciseId))],
+      intake: isEmpty(intake) ? null : intake,
     });
     nav(-1);
   };
@@ -87,6 +94,13 @@ export function EditWorkout() {
       <p className="pad muted" style={{ fontSize: 13, marginTop: 14 }}>
         Unticked sets are removed when you save.
       </p>
+      {(askIntake || w.intake) && (
+        <>
+          <div className="section-label">Supplements & Water</div>
+          <IntakeEditor value={intake} onChange={setIntake} before={w.start} />
+          <div style={{ height: 24 }} />
+        </>
+      )}
     </div>
   );
 }

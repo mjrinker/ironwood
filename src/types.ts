@@ -1,3 +1,4 @@
+import type { Intake } from './lib/intake';
 export type ExerciseType =
   | 'weight_reps'
   | 'reps_only'
@@ -120,6 +121,8 @@ export interface Workout {
   programWeek?: number | null;
   exercises: WorkoutExercise[];
   exerciseIds: string[];
+  /** Supplements and water taken before, during and after it. */
+  intake?: Intake | null;
   healthSyncedAt?: number;
   /** Sync bookkeeping, local only. */
   dirty?: number;

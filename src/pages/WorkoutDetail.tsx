@@ -13,6 +13,7 @@ import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
 import { startWorkout } from '../lib/start';
 import { RECORD_LABEL, workingSetNumber, workoutRecords, workoutSetCount, workoutVolume } from '../lib/stats';
 import { useSettings } from '../store/settings';
+import { fmtNutrients, fmtWater, itemName, KIND, TIMINGS, totals } from '../lib/intake';
 
 export function WorkoutDetail() {
   const { id } = useParams();
@@ -141,6 +142,41 @@ export function WorkoutDetail() {
               <span className="n">{s.pct}%</span>
             </div>
           ))}
+        </>
+      )}
+
+      {w.intake && (
+        <>
+          <div className="section-label">Supplements & Water</div>
+          <div className="list">
+            {!!w.intake.waterMl && (
+              <div className="list-row">
+                <div className="grow t">Water</div>
+                <span className="val">{fmtWater(w.intake.waterMl, settings.volumeUnit)}</span>
+              </div>
+            )}
+            {TIMINGS.flatMap(([timing, label]) =>
+              w.intake!.items
+                .filter((it) => it.timing === timing)
+                .map((it, i) => (
+                  <div className="list-row" key={timing + i}>
+                    <div className="grow">
+                      <div className="t">{itemName(it)}</div>
+                      <div className="s">
+                        {[`${label} · ${KIND[it.kind].label}`, it.servings !== 1 ? `${it.servings} × ${it.serving || 'serving'}` : it.serving, fmtNutrients(totals({ items: [it] }))]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    </div>
+                  </div>
+                )),
+            )}
+          </div>
+          {w.intake.items.length > 1 && Object.keys(totals(w.intake)).length > 0 && (
+            <div className="tip" style={{ marginTop: 10 }}>
+              <b>Total:</b> {fmtNutrients(totals(w.intake), 12)}
+            </div>
+          )}
         </>
       )}
 

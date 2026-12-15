@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { IntakeEditor } from '../components/IntakeEditor';
 import { Nav, NumInput, toast, Toggle } from '../components/ui';
 import { db, isUuid, uid } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
@@ -11,6 +12,7 @@ import { workoutSetCount, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
 import type { Workout } from '../types';
+import { isEmpty, type Intake } from '../lib/intake';
 import { useLiveQuery } from 'dexie-react-hooks';
 
 export function toLocalInput(ts: number) {
@@ -30,6 +32,7 @@ export function SaveWorkout() {
   const [start, setStart] = useState(workout?.start ?? now);
   const [minutes, setMinutes] = useState<number | undefined>(workout ? Math.max(1, Math.round((now - workout.start) / 60000)) : 1);
   const [updateRoutine, setUpdateRoutine] = useState(false);
+  const [intake, setIntake] = useState<Intake>({ items: [] });
   const saved = useRef(false);
   const routine = useLiveQuery(() => (workout?.routineId ? db.routines.get(workout.routineId) : undefined), [workout?.routineId]);
 
@@ -53,6 +56,7 @@ export function SaveWorkout() {
         sets: we.sets.map(({ target: _t, ...s }) => ({ ...s, id: isUuid(s.id) ? s.id : uid() })),
       })),
       exerciseIds: [...new Set(exercises.map((e) => e.exerciseId))],
+      ...(isEmpty(intake) ? {} : { intake }),
     };
     await db.workouts.put(w);
     const folder = routine?.folderId ? await db.folders.get(routine.folderId) : undefined;
@@ -157,6 +161,14 @@ export function SaveWorkout() {
 
       <div className="section-label">Description</div>
       <textarea className="field" style={{ margin: '0 16px', width: 'calc(100% - 32px)' }} placeholder="How did it go? Leave some notes here..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+
+      {settings.askIntake && (
+        <>
+          <div className="section-label">Supplements & Water</div>
+          <IntakeEditor value={intake} onChange={setIntake} before={start} />
+          <div style={{ height: 24 }} />
+        </>
+      )}
 
     </div>
   );
