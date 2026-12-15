@@ -2,7 +2,7 @@
 // The split builder (src/lib/splitBuilder.ts) over every combination of answers.
 import { BUILTIN_EXERCISES } from '../../src/data/exercises.ts';
 import { planImport, readPack } from '../../src/lib/pack.ts';
-import { buildSplit, PATTERNS, splitOptions, type Answers, type Setup } from '../../src/lib/splitBuilder.ts';
+import { buildSplit, FOCUSES, PATTERNS, randomWorkout, splitOptions, swapExercise, type Answers, type RandomOptions, type Setup } from '../../src/lib/splitBuilder.ts';
 
 const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 const lib = BUILTIN_EXERCISES;
@@ -69,3 +69,52 @@ const beg = buildSplit({ ...base, level: 'beginner' }, lib).pack.routines.flatMa
 ok(!beg.includes('Pull Up') && !beg.includes('Deadlift (Barbell)'), 'beginners get easier variations');
 const plank = buildSplit({ ...base, level: 'beginner', days: [0, 2, 4] }, lib).pack.routines.flatMap((r) => r.exercises).find((x) => x.exercise === 'Plank');
 ok(!plank || plank.sets.every((s) => s.durationSeconds === 30), 'timed exercises get a time, not reps');
+
+/* ---------------- random workout ---------------- */
+// A seeded random source, so failures repeat.
+const seeded = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const rbad: string[] = [];
+let rruns = 0;
+for (const setup of ['gym', 'home', 'dumbbells', 'bodyweight'] as Setup[])
+  for (const focus of [...FOCUSES, 'any'] as const)
+    for (const minutes of [30, 45, 60, 90])
+      for (const goal of ['strength', 'hypertrophy', 'general', 'endurance'] as const)
+        for (let seed = 1; seed <= 5; seed++) {
+          rruns++;
+          const o: RandomOptions = { setup, focus, minutes, goal, pullUpBar: seed % 2 === 0 };
+          const label = `${setup}/${focus}/${minutes}m/${goal}/#${seed}`;
+          const w = randomWorkout(o, lib, seeded(seed));
+          if (focus !== 'any' && w.focus !== focus) rbad.push(label + ': wrong focus');
+          if (w.exercises.length < 3) rbad.push(`${label}: only ${w.exercises.length} exercises`);
+          const ns = w.exercises.map((x) => x.out.exercise);
+          if (new Set(ns).size !== ns.length) rbad.push(label + ': repeats an exercise');
+          const have = new Set(HAVE[setup]);
+          if (o.pullUpBar) have.add('bar');
+          for (const x of ns) if (!needsOf.get(x)?.some((needs) => needs.every((k) => have.has(k)))) rbad.push(`${label}: ${x} needs equipment not in a ${setup} setup`);
+          // Swapping keeps the slot's pattern, the equipment, and no repeats.
+          const s = swapExercise(w, 0, o, lib, seeded(seed + 100));
+          const sn = s.exercises.map((x) => x.out.exercise);
+          if (new Set(sn).size !== sn.length) rbad.push(label + ': swap made a repeat');
+          if (s !== w && sn[0] === ns[0]) rbad.push(label + ': swap kept the same exercise');
+          if (s.exercises[0].slot !== w.exercises[0].slot) rbad.push(label + ': swap changed the slot');
+          if (!PATTERNS[s.exercises[0].slot[0]].some(([n]) => n === sn[0])) rbad.push(label + ': swap left the pattern');
+          if (sn.slice(1).join() !== ns.slice(1).join()) rbad.push(label + ': swap changed other exercises');
+          const plan = planImport({ format: 'ironwood-pack', version: 1, title: w.title, routines: [{ title: w.title, exercises: w.exercises.map((x) => x.out) }] }, lib);
+          if (plan.newExercises.length) rbad.push(label + ': made custom exercises');
+        }
+ok(rbad.length === 0, `random workouts: ${rruns} combinations fit the equipment, no repeats, swaps stay in their slot` + (rbad.length ? '\n  ' + rbad.slice(0, 8).join('\n  ') : ''));
+
+const rbase: RandomOptions = { setup: 'gym', focus: 'push', minutes: 60, goal: 'hypertrophy' };
+const shuffles = new Set(Array.from({ length: 20 }, (_, i) => randomWorkout(rbase, lib, seeded(i + 1)).exercises.map((x) => x.out.exercise).join()));
+ok(shuffles.size >= 8, `shuffling gives different workouts (${shuffles.size} of 20 differ)`);
+ok(randomWorkout(rbase, lib, seeded(3)).title === 'Random Push', 'named after the focus');
+const legs = randomWorkout({ ...rbase, focus: 'legs' }, lib, seeded(2)).exercises.map((x) => x.out.exercise);
+ok(!legs.some((n) => /Bench|Curl \(|Pulldown|Row/.test(n) && !/Leg Curl|Hamstring/.test(n)), 'a legs day has no upper-body lifts: ' + legs.join(', '));
+const fresh = randomWorkout(rbase, lib, seeded(4));
+const avoid = fresh.exercises.map((x) => x.out.exercise);
+const next = randomWorkout({ ...rbase, avoid }, lib, seeded(4)).exercises.map((x) => x.out.exercise);
+ok(next.filter((n) => avoid.includes(n)).length < avoid.length / 2, 'leans away from exercises done lately');
+const short = randomWorkout({ ...rbase, minutes: 30 }, lib, seeded(5)), long = randomWorkout({ ...rbase, minutes: 90 }, lib, seeded(5));
+ok(short.exercises.length < long.exercises.length && short.minutes <= 40, `length fits the time (${short.minutes} vs ${long.minutes} min)`);
+const anyFoci = new Set(Array.from({ length: 30 }, (_, i) => randomWorkout({ ...rbase, focus: 'any' }, lib, seeded(i + 7)).focus));
+ok(anyFoci.size >= 4, `surprise me picks different focuses (${[...anyFoci].join(', ')})`);

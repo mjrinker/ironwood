@@ -333,6 +333,11 @@ export function WorkoutTab() {
         <button className="btn secondary" style={{ justifyContent: 'flex-start', padding: '0 14px' }} onClick={() => (active ? nav('/log') : startWorkout(nav))}>
           <Icon name="plus" /> {active ? 'Resume Workout' : 'Start Empty Workout'}
         </button>
+        {!active && (
+          <button className="btn secondary" style={{ justifyContent: 'flex-start', padding: '0 14px', marginTop: 8 }} onClick={() => nav('/random')}>
+            <Icon name="shuffle" /> Random Workout
+          </button>
+        )}
       </div>
 
       <div className="section-head">

@@ -22,7 +22,7 @@ export function reviewPack(nav: (to: string) => void, pack: Pack, warnings: stri
   nav('/import');
 }
 
-const setLine = (sets: WSet[]) => {
+export const setLine = (sets: WSet[]) => {
   const work = sets.filter((s) => s.type !== 'warmup');
   const warm = sets.length - work.length;
   const reps = (s: WSet) => (s.repsMax != null ? `${s.reps ?? '?'}–${s.repsMax}` : s.reps != null ? String(s.reps) : s.duration != null ? `${s.duration}s` : '');

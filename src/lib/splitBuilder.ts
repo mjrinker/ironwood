@@ -45,7 +45,7 @@ export const SPLIT_NAMES: Record<SplitKey, string> = {
 /* ---------------- exercises by movement ---------------- */
 
 type Need = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bar' | 'bench';
-type Pattern =
+export type Pattern =
   | 'squat' | 'deadlift' | 'hinge' | 'lunge' | 'quad' | 'quadIso' | 'hamCurl' | 'glute' | 'calf'
   | 'hPush' | 'incline' | 'vPush' | 'hPull' | 'vPull' | 'chestIso' | 'latRaise' | 'rearDelt' | 'biceps' | 'triceps' | 'core';
 /** [library name, what it needs, lowest level (0–2), highest level] */
@@ -234,9 +234,9 @@ const HAVE: Record<Setup, Need[]> = {
 
 /* ---------------- days ---------------- */
 
-type Role = 'main' | 'sec' | 'acc' | 'iso';
+export type Role = 'main' | 'sec' | 'acc' | 'iso';
 /** pattern, role, which choice (0 = A day, 1 = B day…), muscles it counts toward for an emphasis */
-type Slot = [Pattern, Role, number?];
+export type Slot = [Pattern, Role, number?];
 interface Day {
   title: string;
   notes?: string;
@@ -351,6 +351,77 @@ export interface BuildResult {
   notes: string[];
 }
 
+interface DayCtx {
+  lv: number;
+  have: Set<Need>;
+  byName: Map<string, Exercise>;
+  scheme: Record<Role, Scheme>;
+  minutes: number;
+  emphasis: Emphasis;
+  time: TrainTime;
+}
+
+interface BuiltExercise {
+  /** Which slot of the day it fills. */
+  slot: Slot;
+  out: PackExercise;
+}
+
+/** The exercises that can fill a pattern with this equipment and level, by name. */
+function candidates(p: Pattern, ctx: DayCtx, used: Set<string>): string[] {
+  const fits = PATTERNS[p].filter(([name, needs, min = 0, max = 2]) => ctx.lv >= min && ctx.lv <= max && needs.every((x) => ctx.have.has(x)) && ctx.byName.has(name));
+  return [...new Set(fits.map((c) => c[0]))].filter((x) => !used.has(x));
+}
+
+/** Sets, reps and rest for one exercise in a slot, and roughly how long it takes (seconds). */
+function prescribe(ex: Exercise, [p, role]: Slot, ctx: DayCtx): { out: PackExercise; cost: number; boost: boolean } {
+  // Short sessions: a set less and a little less rest on the big lifts.
+  const short = ctx.minutes <= 45 && (role === 'main' || role === 'sec');
+  const base = ctx.scheme[role];
+  const s = short ? { ...base, sets: base.sets - (role === 'main' ? 1 : 0), rest: base.rest - 30 } : base;
+  const boost = ctx.emphasis !== 'balanced' && TAGS[p].includes(ctx.emphasis);
+  const sets = Math.max(2, s.sets - (ctx.lv === 0 && role === 'main' ? 1 : 0)) + (boost ? 1 : 0);
+  const barbell = ex.equipment === 'barbell' || ex.equipment === 'machine';
+  const warm = role === 'main' && ex.type === 'weight_reps' ? (barbell ? 2 : 1) + (ctx.time === 'morning' ? 1 : 0) : role === 'sec' && barbell && ex.type === 'weight_reps' ? 1 : 0;
+  const timed = ex.type === 'duration';
+  const work: PackSet = timed ? { durationSeconds: [30, 45, 60][ctx.lv] } : { reps: s.reps[0], repsMax: s.reps[1] };
+  const cost = sets * (30 + s.rest) + warm * 60 + 60;
+  const out: PackExercise = {
+    exercise: ex.name,
+    id: ex.id,
+    restSeconds: s.rest,
+    sets: [...Array.from({ length: warm }, (): PackSet => ({ type: 'warmup', reps: 10 })), ...Array.from({ length: sets }, () => ({ ...work }))],
+  };
+  return { out, cost, boost };
+}
+
+/**
+ * Fill a day's slots, then keep what fits the time: the most important first (at least 3,
+ * at most 9), back in their order. `choose` picks a name from the ones that fit each slot.
+ */
+function buildDay(slots: Slot[], ctx: DayCtx, choose: (fits: string[], slot: Slot) => string): { exercises: BuiltExercise[]; minutes: number } {
+  const budget = Math.max(20, ctx.minutes) * 60 - 5 * 60;
+  const used = new Set<string>();
+  const chosen = slots.flatMap((slot, i) => {
+    const [p, role] = slot;
+    const fits = candidates(p, ctx, used);
+    if (!fits.length) return [];
+    const ex = ctx.byName.get(choose(fits, slot))!;
+    used.add(ex.name);
+    const { out, cost, boost } = prescribe(ex, slot, ctx);
+    return [{ slot, out, cost, i, prio: i - (boost ? 5 : 0) - (role === 'main' ? 10 : 0) }];
+  });
+  let spent = 0;
+  const keep = new Set<number>();
+  for (const c of [...chosen].sort((x, y) => x.prio - y.prio)) {
+    if (keep.size >= 3 && spent + c.cost > budget) continue;
+    if (keep.size >= 9) break;
+    keep.add(c.i);
+    spent += c.cost;
+  }
+  return { exercises: chosen.filter((c) => keep.has(c.i)).map(({ slot, out }) => ({ slot, out })), minutes: Math.round(spent / 60) + 5 };
+}
+
 export function buildSplit(a: Answers, library: Exercise[]): BuildResult {
   const byName = new Map(library.filter((e) => !e.custom).map((e) => [e.name, e]));
   const lv = LEVEL_N[a.level];
@@ -362,48 +433,11 @@ export function buildSplit(a: Answers, library: Exercise[]): BuildResult {
   const split = a.split && options.includes(a.split) ? a.split : options[0];
   const plan = SPLITS[split](n);
   const scheme = SCHEMES[a.goal];
-  const budget = Math.max(20, a.minutes) * 60 - 5 * 60;
 
-  const pick = (p: Pattern, v: number, used: Set<string>): Exercise | undefined => {
-    const fits = PATTERNS[p].filter(([name, needs, min = 0, max = 2]) => lv >= min && lv <= max && needs.every((x) => have.has(x)) && byName.has(name));
-    const names = [...new Set(fits.map((c) => c[0]))].filter((x) => !used.has(x));
-    return names.length ? byName.get(names[v % names.length]) : undefined;
-  };
-
+  const ctx: DayCtx = { lv, have, byName, scheme, minutes: a.minutes, emphasis: a.emphasis, time: a.time };
   const routines = plan.map((day) => {
-    const used = new Set<string>();
-    const chosen = day.slots.flatMap(([p, role, v = 0], i) => {
-      const ex = pick(p, v, used);
-      if (!ex) return [];
-      used.add(ex.name);
-      // Short sessions: a set less and a little less rest on the big lifts.
-      const short = a.minutes <= 45 && (role === 'main' || role === 'sec');
-      const s = short ? { ...scheme[role], sets: scheme[role].sets - (role === 'main' ? 1 : 0), rest: scheme[role].rest - 30 } : scheme[role];
-      const boost = a.emphasis !== 'balanced' && TAGS[p].includes(a.emphasis);
-      const sets = Math.max(2, s.sets - (lv === 0 && role === 'main' ? 1 : 0)) + (boost ? 1 : 0);
-      const barbell = ex.equipment === 'barbell' || ex.equipment === 'machine';
-      const warm = role === 'main' && ex.type === 'weight_reps' ? (barbell ? 2 : 1) + (a.time === 'morning' ? 1 : 0) : role === 'sec' && barbell && ex.type === 'weight_reps' ? 1 : 0;
-      const timed = ex.type === 'duration';
-      const work: PackSet = timed ? { durationSeconds: [30, 45, 60][lv] } : { reps: s.reps[0], repsMax: s.reps[1] };
-      const cost = sets * (30 + s.rest) + warm * 60 + 60;
-      const out: PackExercise = {
-        exercise: ex.name,
-        id: ex.id,
-        restSeconds: s.rest,
-        sets: [...Array.from({ length: warm }, (): PackSet => ({ type: 'warmup', reps: 10 })), ...Array.from({ length: sets }, () => ({ ...work }))],
-      };
-      return [{ out, cost, i, prio: i - (boost ? 5 : 0) - (role === 'main' ? 10 : 0) }];
-    });
-    // Keep what fits the time, most important first (at least 3), then put them back in order.
-    let used_s = 0;
-    const keep = new Set<number>();
-    for (const c of [...chosen].sort((x, y) => x.prio - y.prio)) {
-      if (keep.size >= 3 && used_s + c.cost > budget) continue;
-      if (keep.size >= 9) break;
-      keep.add(c.i);
-      used_s += c.cost;
-    }
-    return { title: day.title, ...(day.notes ? { notes: day.notes } : {}), exercises: chosen.filter((c) => keep.has(c.i)).map((c) => c.out), minutes: Math.round(used_s / 60) + 5 };
+    const built = buildDay(day.slots, ctx, (fits, [, , v = 0]) => fits[v % fits.length]);
+    return { title: day.title, ...(day.notes ? { notes: day.notes } : {}), exercises: built.exercises.map((x) => x.out), minutes: built.minutes };
   });
 
   // Which weekday runs which routine.
@@ -469,4 +503,114 @@ function equipmentOf(a: Answers): NonNullable<Pack['equipment']> {
     default:
       return ['none'];
   }
+}
+
+/* ---------------- random workout ---------------- */
+
+export type Focus = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs' | 'arms';
+export const FOCUS_NAMES: Record<Focus, string> = {
+  full: 'Full Body',
+  upper: 'Upper Body',
+  lower: 'Lower Body',
+  push: 'Push',
+  pull: 'Pull',
+  legs: 'Legs',
+  arms: 'Arms & Shoulders',
+};
+export const FOCUSES = Object.keys(FOCUS_NAMES) as Focus[];
+
+const ARMS: Day[] = [
+  { title: 'Arms', slots: [['vPush', 'sec'], ['biceps', 'sec'], ['triceps', 'sec'], ['latRaise', 'iso'], ['biceps', 'acc'], ['triceps', 'acc'], ['rearDelt', 'iso'], ['core', 'iso']] },
+  { title: 'Arms', slots: [['triceps', 'sec'], ['biceps', 'sec'], ['vPush', 'acc'], ['triceps', 'iso'], ['biceps', 'iso'], ['latRaise', 'iso'], ['rearDelt', 'iso']] },
+];
+/** The day layouts each focus draws from. */
+const FOCUS_DAYS: Record<Focus, Day[]> = {
+  full: [FB_A, FB_B, FB_C],
+  upper: [UPPER(0), UPPER(1)],
+  lower: [LOWER(0), LOWER(1)],
+  push: [PUSH(0), PUSH(1)],
+  pull: [PULL(0), PULL(1)],
+  legs: [LEGS(0), LEGS(1)],
+  arms: ARMS,
+};
+
+export interface RandomOptions {
+  /** 'any' picks a focus at random. */
+  focus: Focus | 'any';
+  minutes: number;
+  setup: Setup;
+  goal: PackGoal;
+  level?: PackLevel;
+  pullUpBar?: boolean;
+  /** Exercise names done lately: chosen only when nothing else fits a slot. */
+  avoid?: string[];
+}
+
+export interface RandomExercise {
+  /** Movement pattern and role of the slot it fills (for swapping). */
+  slot: Slot;
+  out: PackExercise;
+}
+
+export interface RandomWorkout {
+  title: string;
+  focus: Focus;
+  exercises: RandomExercise[];
+  /** About how long it takes. */
+  minutes: number;
+}
+
+function randomCtx(o: RandomOptions, library: Exercise[]): DayCtx {
+  const have = new Set<Need>(HAVE[o.setup]);
+  if (o.pullUpBar) have.add('bar');
+  return {
+    lv: LEVEL_N[o.level ?? 'intermediate'],
+    have,
+    byName: new Map(library.filter((e) => !e.custom).map((e) => [e.name, e])),
+    scheme: SCHEMES[o.goal],
+    minutes: o.minutes,
+    emphasis: 'balanced',
+    time: 'varies',
+  };
+}
+
+/**
+ * One name from the ones that fit a slot. The lists run from the best choice to the fallbacks,
+ * so: with equipment, skip the bodyweight fallbacks (core aside); prefer ones not done lately;
+ * then pick among the first few (the usual three for the big lifts).
+ */
+function randomPick(fits: string[], [p, role]: Slot, ctx: DayCtx, avoid: Set<string>, rand: () => number): string {
+  const bodyweight = (n: string) => PATTERNS[p].some(([x, needs]) => x === n && needs.length === 0);
+  const kitted = ctx.have.size && p !== 'core' ? fits.filter((n) => !bodyweight(n)) : [];
+  const usable = kitted.length ? kitted : fits;
+  const fresh = usable.filter((x) => !avoid.has(x));
+  const pool = (fresh.length ? fresh : usable).slice(0, role === 'main' ? 3 : 5);
+  return pool[Math.floor(rand() * pool.length) % pool.length];
+}
+
+const minutesOf = (list: RandomExercise[], ctx: DayCtx) =>
+  Math.round(list.reduce((t, x) => t + prescribe(ctx.byName.get(x.out.exercise)!, x.slot, ctx).cost, 0) / 60) + 5;
+
+/** A workout made up on the spot: a day layout for the focus, filled with random exercises that suit the equipment. */
+export function randomWorkout(o: RandomOptions, library: Exercise[], rand: () => number = Math.random): RandomWorkout {
+  const focus = o.focus === 'any' ? FOCUSES[Math.floor(rand() * FOCUSES.length) % FOCUSES.length] : o.focus;
+  const days = FOCUS_DAYS[focus];
+  const day = days[Math.floor(rand() * days.length) % days.length];
+  const ctx = randomCtx(o, library);
+  const avoid = new Set(o.avoid ?? []);
+  const built = buildDay(day.slots, ctx, (fits, slot) => randomPick(fits, slot, ctx, avoid, rand));
+  return { title: `Random ${FOCUS_NAMES[focus]}`, focus, exercises: built.exercises, minutes: built.minutes };
+}
+
+/** Swap one exercise for another that fills the same slot. Unchanged when nothing else fits. */
+export function swapExercise(w: RandomWorkout, index: number, o: RandomOptions, library: Exercise[], rand: () => number = Math.random): RandomWorkout {
+  const cur = w.exercises[index];
+  if (!cur) return w;
+  const ctx = randomCtx(o, library);
+  const used = new Set(w.exercises.map((x) => x.out.exercise));
+  const fits = candidates(cur.slot[0], ctx, used);
+  if (!fits.length) return w;
+  const ex = ctx.byName.get(randomPick(fits, cur.slot, ctx, new Set(o.avoid ?? []), rand))!;
+  const exercises = w.exercises.map((x, k) => (k === index ? { slot: x.slot, out: prescribe(ex, x.slot, ctx).out } : x));
+  return { ...w, exercises, minutes: minutesOf(exercises, ctx) };
 }

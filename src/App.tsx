@@ -17,6 +17,7 @@ import { HealthSetup } from './pages/HealthSetup';
 import { GymEditor, Gyms } from './pages/Gyms';
 import { ImportPack } from './pages/ImportPack';
 import { SplitBuilder } from './pages/SplitBuilder';
+import { RandomWorkout } from './pages/RandomWorkout';
 import { AiImport } from './pages/AiImport';
 import { Connect } from './pages/Connect';
 import { Discover, MyPacks, PackPage, PublishPack, ReportedPacks } from './pages/Discover';
@@ -95,6 +96,7 @@ export function App() {
         <Route path="/connect" element={<Connect />} />
         <Route path="/discover" element={<Discover />} />
         <Route path="/discover/builder" element={<SplitBuilder />} />
+        <Route path="/random" element={<RandomWorkout />} />
         <Route path="/discover/ai" element={<AiImport />} />
         <Route path="/discover/publish" element={<PublishPack />} />
         <Route path="/discover/mine" element={<MyPacks />} />
