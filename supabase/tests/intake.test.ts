@@ -3,7 +3,7 @@
 // through the real sync functions.
 // @ts-expect-error -- plain JS module shared by the database tests
 import { createDb } from './setup.mjs';
-import { healthTotals, intakeByTiming, timingAt, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
+import { healthNutrients, unitValues, healthTotals, intakeByTiming, timingAt, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
 import { workoutIn, workoutOut } from '../../src/lib/mapping.ts';
 import type { Workout } from '../../src/types.ts';
 
@@ -37,6 +37,18 @@ ok(by[2].proteinG === 36 && by[2].energyKcal === 180 && by[2].sodiumMg === 0 && 
 const waterOnly = intakeByTiming({ waterMl: 500, items: [] }, S, E);
 ok(waterOnly.length === 1 && waterOnly[0].timing === 'during' && waterOnly[0].waterMl === 500, 'only water: one entry, during');
 ok(intakeByTiming({ items: [whey] }, S, E).map((x) => x.timing).join() === 'after' && intakeByTiming(null, S, E).length === 0, 'timings with nothing are left out');
+// ---- one Health sample per nutrient
+const hn = healthNutrients({ waterMl: 750, items: [pre, mid, whey, { ...pre, timing: 'after', kind: 'creatine', brand: '', product: '', per: { creatine_g: 5 } }] }, S, E);
+const brief = hn.map((x) => `${x.timing}:${x.appleHealthName}=${x.value}${x.unit}`).join(' ');
+ok(brief === 'before:Dietary Energy=10kcal before:Caffeine=250mg during:Water=750mL during:Sodium=1000mg after:Dietary Energy=180kcal after:Protein=36g after:Carbohydrates=4.5g after:Total Fat=2.3g', 'a sample per nutrient, water first in during, creatine left out: ' + brief);
+ok(hn[0].at === S - 15 * 60_000 && hn[2].at === S + 30 * 60_000 && hn[7].at === E, 'each dated by its timing');
+ok(hn[1].supplement?.category === 'Pre-Workout' && hn[1].supplement.name === 'Ghost Legend' && hn[2].supplement === null && hn[5].supplement?.name === 'Optimum Gold Standard Whey', 'named after the supplement (water has none)');
+const vw = unitValues('mL', 750), vc = unitValues('mg', 200), ve = unitValues('kcal', 10);
+ok(vw['fl oz (US)'] === 25.3605 && vw['pt (US)'] === 1.58503 && vw['pt (Imperial)'] === 1.31982 && vw['fl oz (Imperial)'] === 26.3963 && vw.L === 0.75 && vw.mL === 750, 'water in every volume unit');
+ok(vc.mg === 200 && vc.g === 0.2 && vc.kg === 0.0002 && vc.lbs === 0.000440925 && vc.oz === 0.00705479 && vc.st === 0.0000314946, 'mass in every unit');
+ok(ve.Cal === 10 && ve.kcal === 10 && ve.cal === 10000 && ve.J === 41840 && ve.kJ === 41.84, 'energy in every unit');
+ok(unitValues('g', 25).mg === 25000 && hn[5].values.g === 36, 'grams to milligrams, and values match the amount');
+ok(healthNutrients(null, S, E).length === 0 && healthNutrients({ waterMl: 0, items: [] }, S, E).length === 0, 'nothing logged: no samples');
 ok(fmtWater(750, 'ml') === '750 mL' && fmtWater(1500, 'ml') === '1.5 L' && fmtWater(16 * ML_PER_FLOZ, 'floz') === '16 fl oz', 'water shown in mL, L or fl oz');
 
 // ---- storage shape

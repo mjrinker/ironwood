@@ -16,11 +16,11 @@ const SAMPLE = {
   sets: 18,
   volumeKg: 9850,
   summary: 'Bench Press (Barbell): 100kg × 8, …',
-  // Supplements and water, one entry per timing
-  intakeTimes: [
-    { timing: 'before', date: '2026-12-09 06:47:00', caffeineMg: 200, energyKcal: 10, waterMl: 0, proteinG: 0, '…': '…', supplements: 'Before: Pre-Workout' },
-    { timing: 'during', date: '2026-12-09 07:33:00', waterMl: 750, waterFlOz: 25.4, sodiumMg: 1000, caffeineMg: 0, '…': '…', supplements: 'During: Electrolytes' },
-    { timing: 'after', date: '2026-12-09 08:04:00', proteinG: 25, energyKcal: 120, carbsG: 3, waterMl: 0, '…': '…', supplements: 'After: Whey Protein' },
+  // Supplements and water: one entry per Health sample
+  nutrients: [
+    { timing: 'before', date: '2026-12-09 06:47:00', appleHealthName: 'Caffeine', value: 200, unit: 'mg', values: { mg: 200, g: 0.2, '…': '…' }, supplement: { category: 'Pre-Workout', name: 'XS Pre-Workout Boost' } },
+    { timing: 'during', date: '2026-12-09 07:33:00', appleHealthName: 'Water', value: 750, unit: 'mL', values: { mL: 750, 'fl oz (US)': 25.3605, '…': '…' }, supplement: null },
+    { timing: 'after', date: '2026-12-09 08:04:00', appleHealthName: 'Protein', value: 25, unit: 'g', values: { g: 25, mg: 25000, '…': '…' }, supplement: { category: 'Protein', name: 'XS Grass-fed Whey Protein' } },
   ],
 };
 
@@ -43,9 +43,9 @@ const INTAKE_TIMES: [string, string][] = [
   ['after', 'When the workout ended'],
 ];
 
-const INTAKE_ROWS: [string, string, string][] = [
-  ['waterMl', 'Water', 'mL (or waterFlOz in fl oz)'],
-  ...NUTRIENTS.filter((n) => n.health).map((n): [string, string, string] => [n.payload, n.health!, n.unit === 'kcal' ? 'kcal (Cal)' : n.unit]),
+const HEALTH_TYPES: [string, string][] = [
+  ['Water', 'mL'],
+  ...NUTRIENTS.filter((n) => n.health).map((n): [string, string] => [n.health!, n.unit]),
 ];
 
 export function HealthSetup() {
@@ -144,7 +144,7 @@ export function HealthSetup() {
         </div>
       )}
       <div className="tip">
-        After adding them, turn on <b>Sync with Apple Health</b> above, tap <b>Run workout shortcut with test data</b> once, and allow Shortcuts to write to Health. Delete the test workout from Health afterwards.
+        After adding them, turn on <b>Sync with Apple Health</b> above, tap <b>Run workout shortcut with test data</b> once, and allow Shortcuts to write to Health. Delete the test workout, water and supplements from Health afterwards.
       </div>
 
       <div className="section-head">
@@ -167,7 +167,7 @@ export function HealthSetup() {
           Open the shortcut's settings (ⓘ) and turn on <b>Receive input from: Text</b>. It's also worth turning off <b>Show When Run</b>.
         </li>
         <li>
-          Run it once from here with <b>Run with test data</b>, then allow Shortcuts to write <b>Workouts</b> and <b>Active Energy</b>. If you miss that prompt, go to Health → Sharing → Apps → Shortcuts. Delete the test workout from Health afterwards.
+          Run it once from here with <b>Run with test data</b>, then allow Shortcuts to write <b>Workouts</b> and <b>Active Energy</b>. If you miss that prompt, go to Health → Sharing → Apps → Shortcuts. Delete the test workout, water and supplements from Health afterwards.
         </li>
       </ol>
       <div className="tip">
@@ -184,7 +184,7 @@ export function HealthSetup() {
         <h2>Supplements & Water</h2>
       </div>
       <p className="pad" style={{ fontSize: 14, marginTop: 0 }}>
-        The workout data also has the water and supplements you logged, in <code>intakeTimes</code>: one entry for each of before, during and after that has something. Each has its own time, so Health shows them when you took them:
+        The workout data also has the water and supplements you logged, in <code>nutrients</code>: one entry for each sample to log, naming its Health type. So one <b>Log Health Sample</b> in a loop logs them all, and nutrients Ironwood adds later need no changes to the Shortcut. Each is dated by when you took it:
       </p>
       <div className="list" style={{ margin: '0 16px 12px' }}>
         {INTAKE_TIMES.map(([t, when]) => (
@@ -198,41 +198,35 @@ export function HealthSetup() {
           </div>
         ))}
       </div>
-      <p className="pad" style={{ fontSize: 14, marginTop: 0 }}>
-        Every total is in every entry, as <code>0</code> when there's none, so each one needs an <b>If</b>. Add only the ones you care about.
-      </p>
       <ol className="steps">
         <li>
-          In <code>{s.healthWorkoutShortcut}</code>, after <b>Log Workout</b>, add <b>Get Dictionary Value</b> → key <code>intakeTimes</code> (from the dictionary in step 2 above), then <b>Repeat with Each</b> on it. Everything below goes inside the repeat.
+          In <code>{s.healthWorkoutShortcut}</code>, after <b>Log Workout</b>, add <b>Get Dictionary Value</b> → key <code>nutrients</code> (from the dictionary in step 2 above), then <b>Repeat with Each</b> on it. The next two steps go inside the repeat.
         </li>
         <li>
-          Add <b>Get Dictionary Value</b> → key <code>date</code> from <i>Repeat Item</i>, then <b>Get Dates from Input</b> on it.
+          Add <b>Get Dictionary Value</b> → key <code>date</code> from <i>Repeat Item</i>, then <b>Get Dates from Input</b> on it. Get <code>appleHealthName</code>, <code>value</code> and <code>unit</code> from <i>Repeat Item</i> the same way.
         </li>
         <li>
-          Add <b>Get Dictionary Value</b> → key <code>waterMl</code> from <i>Repeat Item</i>, then <b>If</b> <i>Dictionary Value</i> <b>is greater than</b> <code>0</code>.
+          Add <b>Log Health Sample</b>: Type <i>appleHealthName</i>, Value <i>value</i>, Unit <i>unit</i>, Date <i>Dates</i>. Close with <b>End Repeat</b>.
         </li>
-        <li>
-          Inside the If, add <b>Log Health Sample</b>: Type <b>Water</b>, Value <i>Dictionary Value</i>, Unit <b>mL</b>, Date <i>Dates</i>. Close with <b>End If</b>.
-        </li>
-        <li>Repeat steps 3–4 for each of these, still inside the repeat, then close with <b>End Repeat</b>:</li>
       </ol>
+      <p className="pad faint" style={{ fontSize: 13 }}>
+        <code>unit</code> is mg, g, kcal or mL. If you'd rather choose the unit, <code>values</code> has the amount in every unit Health offers for that type (fl oz (US), L, oz, kJ …). Each entry also has <code>timing</code> and <code>supplement</code> (its <code>category</code> and <code>name</code>; empty for water). The Health types it can name:
+      </p>
       <div className="list" style={{ margin: '0 16px' }}>
-        {INTAKE_ROWS.map(([key, type, unit]) => (
-          <div key={key} className="list-row key-row">
+        {HEALTH_TYPES.map(([type, unit]) => (
+          <div key={type} className="list-row key-row">
             <div className="grow">
-              <div className="t">
-                <code>{key}</code>
-              </div>
-              <div className="s">{type} · {unit}</div>
+              <div className="t">{type}</div>
+              <div className="s">{unit}</div>
             </div>
           </div>
         ))}
       </div>
       <div className="tip" style={{ marginTop: 12 }}>
-        Set this up before? The old way logged everything at the end with <code>intakeDate</code>. Those totals are still sent, so an older Shortcut keeps working, but swap its steps for these rather than keeping both, or everything is logged twice.
+        Set this up before? Ironwood still sends the older layouts (<code>intakeTimes</code>, and the totals with <code>intakeDate</code>), so an older Shortcut keeps working. Swap its steps for these rather than keeping both, or everything is logged twice.
       </div>
       <div className="tip" style={{ marginTop: 12 }}>
-        Creatine and amino acids have no place in Health; they're in <code>creatineG</code> and <code>aminosG</code>, and every supplement's name is in <code>supplements</code> (handy for a note). <b>Send to Apple Health again</b> on a workout logs these again, like the workout itself.
+        Creatine and amino acids have no place in Health, so they're not in <code>nutrients</code>. Every supplement's name is in <code>supplements</code> (handy for a note). <b>Send to Apple Health again</b> on a workout logs these again, like the workout itself.
       </div>
 
       <div className="section-head">

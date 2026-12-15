@@ -165,6 +165,57 @@ export function intakeByTiming(intake: Intake | null | undefined, start: number,
   return out;
 }
 
+// ---- one Health sample per nutrient, for the Shortcut to loop over
+
+/** Amounts in every unit Shortcuts offers for that kind of sample, by the unit's name there. */
+const sig = (n: number) => Number(n.toPrecision(6));
+export function unitValues(unit: 'g' | 'mg' | 'kcal' | 'mL', amount: number): Record<string, number> {
+  if (unit === 'kcal') return { Cal: sig(amount), kcal: sig(amount), cal: sig(amount * 1000), J: sig(amount * 4184), kJ: sig(amount * 4.184) };
+  if (unit === 'mL')
+    return { 'fl oz (US)': sig(amount / 29.5735295625), 'pt (US)': sig(amount / 473.176473), 'pt (Imperial)': sig(amount / 568.26125), 'fl oz (Imperial)': sig(amount / 28.4130625), L: sig(amount / 1000), mL: sig(amount) };
+  const g = unit === 'mg' ? amount / 1000 : amount;
+  return { mg: sig(g * 1000), lbs: sig(g / 453.59237), st: sig(g / 6350.29318), g: sig(g), oz: sig(g / 28.349523125), kg: sig(g / 1000) };
+}
+
+export interface HealthNutrient {
+  timing: IntakeTiming;
+  /** When to log it (ms): see timingAt. */
+  at: number;
+  /** The Apple Health type, as Log Health Sample names it. */
+  appleHealthName: string;
+  /** The amount in its usual unit (mg, g, kcal or mL), and that unit. */
+  value: number;
+  unit: string;
+  /** The same amount in every unit Shortcuts offers for the type. */
+  values: Record<string, number>;
+  /** What it came from; null for water. */
+  supplement: { category: string; name: string } | null;
+}
+
+/**
+ * Every sample to log in Health: each supplement's nutrients that Health has a type for (per
+ * serving × servings), and the water (during). In order: timing, then water, then supplements
+ * as logged. Nutrients Health has no type for (creatine, aminos) are left out.
+ */
+export function healthNutrients(intake: Intake | null | undefined, start: number, end: number): HealthNutrient[] {
+  const out: HealthNutrient[] = [];
+  for (const [timing] of TIMINGS) {
+    const at = timingAt(timing, start, end);
+    const ml = timing === 'during' ? Math.round(intake?.waterMl ?? 0) : 0;
+    if (ml > 0) out.push({ timing, at, appleHealthName: 'Water', value: ml, unit: 'mL', values: unitValues('mL', ml), supplement: null });
+    for (const it of intake?.items ?? []) {
+      if (it.timing !== timing) continue;
+      const supplement = { category: KIND[it.kind].label, name: itemName(it) };
+      for (const n of NUTRIENTS) {
+        const amount = round((it.per[n.key] ?? 0) * it.servings);
+        if (!n.health || !(amount > 0)) continue;
+        out.push({ timing, at, appleHealthName: n.health, value: amount, unit: n.unit, values: unitValues(n.unit, amount), supplement });
+      }
+    }
+  }
+  return out;
+}
+
 // ---- storage shape (snake_case, like the rest of the server's columns)
 
 export function intakeOut(i: Intake | null | undefined) {
