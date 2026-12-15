@@ -156,6 +156,17 @@ const TIMING_KEYS = TIMINGS.map(([k]) => k) as string[];
 const text = (v: unknown, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
 const amount = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined);
 
+/** Amounts in a serving, as stored; anything that isn't a sensible amount is dropped. */
+export function readNutrients(raw: unknown): Nutrients {
+  const per: Nutrients = {};
+  const p = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  for (const n of NUTRIENTS) {
+    const v = amount(Number(p[n.key]), n.unit === 'mg' ? 100_000 : 10_000);
+    if (v) per[n.key] = v;
+  }
+  return per;
+}
+
 /** Reads a stored intake, dropping anything that doesn't look right. */
 export function intakeIn(raw: unknown): Intake | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -164,12 +175,7 @@ export function intakeIn(raw: unknown): Intake | null {
   for (const x of Array.isArray(r.items) ? r.items.slice(0, 40) : []) {
     if (!x || typeof x !== 'object') continue;
     const o = x as Record<string, unknown>;
-    const per: Nutrients = {};
-    const p = (o.per && typeof o.per === 'object' ? o.per : {}) as Record<string, unknown>;
-    for (const n of NUTRIENTS) {
-      const v = amount(p[n.key], n.unit === 'mg' ? 100_000 : 10_000);
-      if (v) per[n.key] = v;
-    }
+    const per = readNutrients(o.per);
     items.push({
       timing: TIMING_KEYS.includes(o.timing as string) ? (o.timing as IntakeTiming) : 'before',
       kind: (o.kind as string) in KIND ? (o.kind as SupplementKind) : 'other',

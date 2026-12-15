@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
@@ -29,6 +30,7 @@ export function Settings() {
   const session = useSync((x) => x.session);
 
   const north = useNorthView();
+  const savedCount = useLiveQuery(() => db.supplements.count(), []) ?? 0;
   const choose = <T extends string>(title: string, opts: [T, string][], key: 'weightUnit' | 'distanceUnit' | 'lengthUnit' | 'volumeUnit' | 'theme') =>
     actionSheet(
       opts.map(([v, l]) => ({ label: l + (s[key] === v ? '  ✓' : ''), onClick: () => s.set({ [key]: v } as never) })),
@@ -93,6 +95,7 @@ export function Settings() {
         {row('Gym & Equipment', gym ? gym.name : 'Set up', () => nav('/settings/gyms'))}
         {toggleRow('Timer Sound', s.timerSound, (v) => s.set({ timerSound: v }), 'Beep when rest is over. iOS mutes it with the silent switch.')}
         {toggleRow('Supplements & Water', s.askIntake, (v) => s.set({ askIntake: v }), 'Log what you took before, during and after when saving a workout')}
+        {row('My Supplements', savedCount ? String(savedCount) : '', () => nav('/settings/supplements'))}
         {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
         {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}

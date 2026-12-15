@@ -1,7 +1,7 @@
 // Local (camelCase, nested, epoch ms) <-> server (snake_case, ISO dates) shapes.
-import type { Exercise, Folder, Gym, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
+import type { Exercise, Folder, Gym, Supplement, LoadRule, MeasureKey, Measurement, Routine, Workout, WorkoutExercise, WSet } from '../types';
 
-import { intakeIn, intakeOut } from './intake.ts';
+import { intakeIn, intakeOut, readNutrients } from './intake.ts';
 import { normalRange } from './progression.ts';
 
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
@@ -78,6 +78,23 @@ export function routineOut(r: Routine, deletedAt?: number) {
 
 export function gymOut(g: Gym, deletedAt?: number) {
   return { id: g.id, name: g.name, position: g.order ?? 0, config: g.config, deleted_at: iso(deletedAt) };
+}
+
+export function supplementOut(x: Supplement, deletedAt?: number) {
+  return { id: x.id, kind: x.kind, brand: x.brand, product: x.product, serving: x.serving, servings: x.servings, per: x.per, position: x.order ?? 0, deleted_at: iso(deletedAt) };
+}
+
+export function supplementIn(r: Row): Supplement {
+  return {
+    id: r.id,
+    kind: r.kind,
+    brand: r.brand ?? '',
+    product: r.product ?? '',
+    serving: r.serving ?? '',
+    servings: Number(r.servings ?? 1),
+    per: readNutrients(r.per),
+    order: r.position ?? 0,
+  };
 }
 
 export function gymIn(r: Row): Gym {

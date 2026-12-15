@@ -81,3 +81,25 @@ await db.exec(`reset role; insert into auth.users values ('${other}', 'b@x'); se
 err = '';
 try { await db.query('select sync_push($1)', [{ workouts: [workoutOut(w)] }]); } catch (e) { err = (e as Error).message; }
 ok(!!err, `someone else can't write it (${err})`);
+
+// ---- My Supplements: the synced table
+const { supplementIn, supplementOut } = await import('../../src/lib/mapping.ts');
+await db.exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+const sup = { id: crypto.randomUUID(), kind: 'protein' as const, brand: 'Optimum', product: 'Gold Standard Whey', serving: '1 scoop', servings: 1.5, per: { protein_g: 24, calories_kcal: 120 }, order: 2 };
+await db.query('select sync_push($1)', [{ supplements: [supplementOut(sup)] }]);
+const sRow = (await db.query('select * from public.supplements where id = $1', [sup.id])).rows[0];
+ok(eq(supplementIn({ ...sRow, servings: Number(sRow.servings) }), sup), 'a saved supplement syncs up and back down unchanged');
+await db.query('select sync_push($1)', [{ supplements: [supplementOut({ ...sup, servings: 2 })] }]);
+ok(Number((await db.query('select servings from public.supplements where id = $1', [sup.id])).rows[0].servings) === 2, 'edits sync');
+err = '';
+try { await db.query('select sync_push($1)', [{ supplements: [{ ...supplementOut(sup), kind: 'steroids' }] }]); } catch (e) { err = (e as Error).message; }
+ok(/check constraint/.test(err), 'unknown type refused');
+await db.exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub', '${other}', false);`);
+ok((await db.query('select count(*)::int c from public.supplements')).rows[0].c === 0, "others can't see it");
+err = '';
+try { await db.query('select sync_push($1)', [{ supplements: [supplementOut({ ...sup, brand: 'Hacked' })] }]); } catch (e) { err = (e as Error).message; }
+await db.exec(`reset role`);
+ok((await db.query('select brand from public.supplements where id = $1', [sup.id])).rows[0].brand === 'Optimum', `or change it (${err || 'no change'})`);
+await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+await db.query('select sync_push($1)', [{ supplements: [supplementOut(sup, Date.now())] }]);
+ok(!!(await db.query('select deleted_at from public.supplements where id = $1', [sup.id])).rows[0].deleted_at, 'deleting syncs (tombstone)');

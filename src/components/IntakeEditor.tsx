@@ -25,7 +25,8 @@ import {
 } from '../lib/intake';
 import { useSettings } from '../store/settings';
 import { Icon } from './Icon';
-import { NumInput, Seg, Sheet } from './ui';
+import { NumInput, Seg, Sheet, Toggle } from './ui';
+import { findSaved, saveSupplement, sortSaved } from '../lib/supplements';
 
 const inputStyle = { border: 0, background: 'none', textAlign: 'right' as const, outline: 'none', fontSize: 15, color: 'var(--text-2)', width: '60%' };
 const trim1 = (n: number) => Math.round(n * 10) / 10;
@@ -152,108 +153,41 @@ export function IntakeEditor({ value, onChange, before }: { value: Intake; onCha
   );
 }
 
-function ItemSheet({
-  initial,
-  timing,
-  products,
-  onClose,
-  onSave,
-  onDelete,
-}: {
-  initial: IntakeItem | null;
-  timing: IntakeTiming;
-  products: Product[];
-  onClose: () => void;
-  onSave: (it: IntakeItem) => void;
-  onDelete?: () => void;
-}) {
-  const [item, setItem] = useState<IntakeItem | null>(initial);
+/** The details of a supplement: brand, product, serving and what's in one. Shared with My Supplements. */
+export type SupplementDraft = Pick<IntakeItem, 'kind' | 'brand' | 'product' | 'serving' | 'servings' | 'per'>;
+
+export function SupplementFields<T extends SupplementDraft>({ value, onChange, servingsLabel = 'Servings taken' }: { value: T; onChange: (v: T) => void; servingsLabel?: string }) {
   const [extra, setExtra] = useState<NutrientKey[]>([]);
   const [more, setMore] = useState(false);
-
-  // Step 1: what kind of supplement (or one you've had before).
-  if (!item) {
-    const start = (kind: SupplementKind) => setItem({ timing, kind, brand: '', product: '', serving: KIND[kind].serving, servings: 1, per: {} });
-    return (
-      <Sheet open onClose={onClose} title="Add Supplement">
-        {products.length > 0 && (
-          <>
-            <div className="group-label">Recent</div>
-            <div className="list">
-              {products.slice(0, 6).map((p) => (
-                <button key={`${p.kind}|${p.brand}|${p.product}`} className="list-row" onClick={() => onSave({ timing, kind: p.kind, brand: p.brand, product: p.product, serving: p.serving, servings: p.servings, per: { ...p.per } })}>
-                  <div className="grow">
-                    <div className="t">{itemName(p)}</div>
-                    <div className="s">{[KIND[p.kind].label, fmtNutrients(totals({ items: [{ ...p, timing }] }))].filter(Boolean).join(' · ')}</div>
-                  </div>
-                  <Icon name="plus" size={18} className="accent" />
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <div className="group-label">Type</div>
-        <div className="list">
-          {KINDS.map((k) => (
-            <button key={k.kind} className="list-row" onClick={() => start(k.kind)}>
-              <div className="grow t">{k.label}</div>
-              <Icon name="right" size={18} className="chev" />
-            </button>
-          ))}
-        </div>
-      </Sheet>
-    );
-  }
-
-  // Step 2: the details.
-  const kind = KIND[item.kind];
-  const shown = [...new Set([...kind.fields, ...(Object.keys(item.per) as NutrientKey[]), ...extra])];
+  const kind = KIND[value.kind];
+  const shown = [...new Set([...kind.fields, ...(Object.keys(value.per) as NutrientKey[]), ...extra])];
   const hidden = NUTRIENTS.filter((n) => !shown.includes(n.key));
-  const same = products.filter((p) => p.kind === item.kind);
-  const set = (p: Partial<IntakeItem>) => setItem({ ...item, ...p });
+  const set = (p: Partial<SupplementDraft>) => onChange({ ...value, ...p });
   const setPer = (k: NutrientKey, v: number | undefined) => {
-    const per = { ...item.per };
+    const per = { ...value.per };
     if (v && v > 0) per[k] = v;
     else delete per[k];
     set({ per });
   };
-  const t = totals({ items: [item] });
-  const fill = (p: Product) => set({ brand: p.brand, product: p.product, serving: p.serving, servings: p.servings, per: { ...p.per } });
-
   return (
-    <Sheet open onClose={onClose} title={initial ? 'Edit Supplement' : kind.label}>
-      {!initial && same.length > 0 && (
-        <>
-          <div className="group-label">You've Had</div>
-          <div className="chips">
-            {same.slice(0, 8).map((p) => (
-              <button key={`${p.brand}|${p.product}`} className="chip" onClick={() => fill(p)}>
-                {itemName(p)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="pad" style={{ margin: '6px 0 10px' }}>
-        <Seg value={item.timing} options={TIMINGS} onChange={(v) => set({ timing: v })} />
-      </div>
+    <>
       <div className="list">
         <label className="list-row">
           <div className="grow t">Brand</div>
-          <input style={inputStyle} value={item.brand} maxLength={80} placeholder="Optional" onChange={(e) => set({ brand: e.target.value })} />
+          <input style={inputStyle} value={value.brand} maxLength={80} placeholder="Optional" onChange={(e) => set({ brand: e.target.value })} />
         </label>
         <label className="list-row">
           <div className="grow t">Product</div>
-          <input style={inputStyle} value={item.product} maxLength={80} placeholder="Optional" onChange={(e) => set({ product: e.target.value })} />
+          <input style={inputStyle} value={value.product} maxLength={80} placeholder="Optional" onChange={(e) => set({ product: e.target.value })} />
         </label>
         <label className="list-row">
           <div className="grow t">Serving</div>
-          <input style={inputStyle} value={item.serving} maxLength={40} placeholder="1 scoop" onChange={(e) => set({ serving: e.target.value })} />
+          <input style={inputStyle} value={value.serving} maxLength={40} placeholder="1 scoop" onChange={(e) => set({ serving: e.target.value })} />
         </label>
         <label className="list-row">
-          <div className="grow t">Servings taken</div>
+          <div className="grow t">{servingsLabel}</div>
           <div style={{ width: 70 }}>
-            <NumInput value={item.servings} onChange={(v) => set({ servings: v && v > 0 ? Math.min(v, 100) : 1 })} />
+            <NumInput value={value.servings} onChange={(v) => set({ servings: v && v > 0 ? Math.min(v, 100) : 1 })} />
           </div>
         </label>
       </div>
@@ -264,7 +198,7 @@ function ItemSheet({
           <label key={k} className="list-row">
             <div className="grow t">{NUTRIENT[k].label}</div>
             <div style={{ width: 80 }}>
-              <NumInput value={item.per[k]} onChange={(v) => setPer(k, v)} placeholder="0" />
+              <NumInput value={value.per[k]} onChange={(v) => setPer(k, v)} placeholder="0" />
             </div>
             <span className="muted" style={{ fontSize: 14, minWidth: 34 }}>
               {NUTRIENT[k].unit}
@@ -287,13 +221,143 @@ function ItemSheet({
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+/** Choosing a type for a new supplement. */
+export function KindList({ onPick }: { onPick: (k: SupplementKind) => void }) {
+  return (
+    <div className="list">
+      {KINDS.map((k) => (
+        <button key={k.kind} className="list-row" onClick={() => onPick(k.kind)}>
+          <div className="grow t">{k.label}</div>
+          <Icon name="right" size={18} className="chev" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const cleaned = <T extends SupplementDraft>(x: T): T => ({ ...x, brand: x.brand.trim(), product: x.product.trim(), serving: x.serving.trim() });
+
+function ItemSheet({
+  initial,
+  timing,
+  products,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  initial: IntakeItem | null;
+  timing: IntakeTiming;
+  products: Product[];
+  onClose: () => void;
+  onSave: (it: IntakeItem) => void;
+  onDelete?: () => void;
+}) {
+  const saved = sortSaved(useLiveQuery(() => db.supplements.toArray(), []) ?? []);
+  const [item, setItem] = useState<IntakeItem | null>(initial);
+  // Save to (or update in) My Supplements.
+  const [keep, setKeep] = useState(false);
+
+  const pick = (x: SupplementDraft) => onSave({ timing, kind: x.kind, brand: x.brand, product: x.product, serving: x.serving, servings: x.servings, per: { ...x.per } });
+
+  // Step 1: one of My Supplements, one you've had, or a type for a new one.
+  if (!item) {
+    const recent = products.filter((p) => !findSaved(saved, p));
+    const start = (kind: SupplementKind) => setItem({ timing, kind, brand: '', product: '', serving: KIND[kind].serving, servings: 1, per: {} });
+    return (
+      <Sheet open onClose={onClose} title="Add Supplement">
+        {saved.length > 0 && (
+          <>
+            <div className="group-label">My Supplements</div>
+            <div className="list">
+              {saved.map((x) => (
+                <button key={x.id} className="list-row" onClick={() => pick(x)}>
+                  <Icon name="starFilled" size={18} className="accent" />
+                  <div className="grow">
+                    <div className="t">{itemName(x)}</div>
+                    <div className="s">{[KIND[x.kind].label, fmtNutrients(totals({ items: [{ ...x, timing }] }))].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <Icon name="plus" size={18} className="accent" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {recent.length > 0 && (
+          <>
+            <div className="group-label">Recent</div>
+            <div className="list">
+              {recent.slice(0, 6).map((p) => (
+                <button key={`${p.kind}|${p.brand}|${p.product}`} className="list-row" onClick={() => pick(p)}>
+                  <div className="grow">
+                    <div className="t">{itemName(p)}</div>
+                    <div className="s">{[KIND[p.kind].label, fmtNutrients(totals({ items: [{ ...p, timing }] }))].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <Icon name="plus" size={18} className="accent" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="group-label">New</div>
+        <KindList onPick={start} />
+      </Sheet>
+    );
+  }
+
+  // Step 2: the details.
+  const kind = KIND[item.kind];
+  const same = [...saved.filter((x) => x.kind === item.kind), ...products.filter((p) => p.kind === item.kind && !findSaved(saved, p))];
+  const match = findSaved(saved, item);
+  const keepOn = keep;
+  const t = totals({ items: [item] });
+  const fill = (p: SupplementDraft) => setItem({ ...item, brand: p.brand, product: p.product, serving: p.serving, servings: p.servings, per: { ...p.per } });
+  const named = !!(item.brand.trim() || item.product.trim());
+
+  const done = async () => {
+    const it = cleaned(item);
+    if (keepOn && named) await saveSupplement(it);
+    onSave(it);
+  };
+
+  return (
+    <Sheet open onClose={onClose} title={initial ? 'Edit Supplement' : kind.label}>
+      {!initial && same.length > 0 && (
+        <>
+          <div className="group-label">Fill In From</div>
+          <div className="chips">
+            {same.slice(0, 10).map((p) => (
+              <button key={`${p.brand}|${p.product}`} className="chip" onClick={() => fill(p)}>
+                {itemName(p)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="pad" style={{ margin: '6px 0 10px' }}>
+        <Seg value={item.timing} options={TIMINGS} onChange={(v) => setItem({ ...item, timing: v })} />
+      </div>
+      <SupplementFields value={item} onChange={setItem} />
       {Object.keys(t).length > 0 && item.servings !== 1 && (
         <div className="tip" style={{ marginTop: 10 }}>
           <b>Taken:</b> {fmtNutrients(t, 12)}
         </div>
       )}
+      <div className="list" style={{ marginTop: 12 }}>
+        <div className="list-row">
+          <Icon name={match || (keepOn && named) ? 'starFilled' : 'star'} size={18} className="accent" />
+          <div className="grow">
+            <div className="t">{match ? 'Update in My Supplements' : 'Save to My Supplements'}</div>
+            <div className="s">{!named ? 'Give it a brand or product name first' : match ? 'Saved already; turn on to keep these details' : 'For quick picking next time'}</div>
+          </div>
+          <Toggle on={keepOn && named} onChange={(v) => named && setKeep(v)} />
+        </div>
+      </div>
       <div className="pad" style={{ marginTop: 14 }}>
-        <button className="btn primary" onClick={() => onSave({ ...item, brand: item.brand.trim(), product: item.product.trim(), serving: item.serving.trim() })}>
+        <button className="btn primary" onClick={done}>
           {initial ? 'Done' : 'Add'}
         </button>
         {onDelete && (

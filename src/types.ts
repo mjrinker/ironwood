@@ -1,4 +1,4 @@
-import type { Intake } from './lib/intake';
+import type { Intake, Nutrients, SupplementKind } from './lib/intake';
 export type ExerciseType =
   | 'weight_reps'
   | 'reps_only'
@@ -215,6 +215,22 @@ export interface GymConfig {
   machines: GymMachine[];
   /** The machine last used for each exercise (exercise id → machine id). */
   machineFor: Record<string, string>;
+}
+
+/** A supplement saved for quick picking (My Supplements). */
+export interface Supplement {
+  id: string;
+  kind: SupplementKind;
+  brand: string;
+  product: string;
+  serving: string;
+  /** Usual servings taken. */
+  servings: number;
+  per: Nutrients;
+  order: number;
+  /** Sync bookkeeping, local only. */
+  dirty?: number;
+  syncedAt?: number;
 }
 
 export interface Gym {

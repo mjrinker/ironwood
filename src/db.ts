@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Exercise, Folder, Gym, Measurement, Routine, Workout } from './types';
+import type { Exercise, Folder, Gym, Measurement, Routine, Workout, Supplement } from './types';
 
 /** A synced row that was deleted locally and still has to be deleted on the server. */
 export interface Tombstone {
@@ -15,8 +15,8 @@ export interface Meta {
   value: unknown;
 }
 
-export type SyncTable = 'workouts' | 'routines' | 'folders' | 'exercises' | 'measurements' | 'gyms';
-export const SYNC_TABLES: SyncTable[] = ['exercises', 'folders', 'routines', 'workouts', 'measurements', 'gyms'];
+export type SyncTable = 'workouts' | 'routines' | 'folders' | 'exercises' | 'measurements' | 'gyms' | 'supplements';
+export const SYNC_TABLES: SyncTable[] = ['exercises', 'folders', 'routines', 'workouts', 'measurements', 'gyms', 'supplements'];
 
 class IronwoodDB extends Dexie {
   workouts!: Table<Workout, string>;
@@ -25,6 +25,7 @@ class IronwoodDB extends Dexie {
   exercises!: Table<Exercise, string>;
   measurements!: Table<Measurement, string>;
   gyms!: Table<Gym, string>;
+  supplements!: Table<Supplement, string>;
   tombstones!: Table<Tombstone, string>;
   meta!: Table<Meta, string>;
 
@@ -72,6 +73,8 @@ class IronwoodDB extends Dexie {
       });
     // v3: gyms.
     this.version(3).stores({ gyms: 'id, order, dirty' });
+    // v4: saved supplements.
+    this.version(4).stores({ supplements: 'id, order, dirty' });
   }
 }
 
