@@ -176,9 +176,9 @@ ok(evs.length === 1 && ev.type === 'DELETED' && ev.id === w.id && ev.deletedAt, 
 ok((await db.query('select deleted_at is not null d from workouts where id = $1', [w.id])).rows[0].d, 'delete is a soft delete, so the app syncs it away');
 
 // ---- measurements
-r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05", weightKg: 82.4, bodyFatPercent: 14.2, waistCm: 81 }) { id date weightKg bodyFatPercent waistCm } }`);
+r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05", weightKg: 82.4, bodyFatPercent: 14.2, leanBodyMassKg: 70.7, waistCm: 81 }) { id date weightKg bodyFatPercent leanBodyMassKg waistCm } }`);
 const m = r.body.data?.createBodyMeasurement;
-ok(m?.date === '2026-12-05' && m.bodyFatPercent === 14.2 && m.waistCm === 81, 'creates a measurement');
+ok(m?.date === '2026-12-05' && m.bodyFatPercent === 14.2 && m.leanBodyMassKg === 70.7 && m.waistCm === 81, 'creates a measurement (with lean body mass)');
 r = await gql('{ bodyMeasurements { totalCount } }', undefined, { key: keyB }); ok(r.body.data.bodyMeasurements.totalCount === 0, "B can't see A's measurements");
 r = await gql(`mutation { createBodyMeasurement(input: { date: "2026-12-05" }) { id } }`); ok(code(r) === 'BAD_USER_INPUT', 'measurement without values');
 r = await gql(`mutation { updateBodyMeasurement(id: "${m.id}", input: { date: "2026-12-05", weightKg: 82.1 }) { weightKg bodyFatPercent } }`);

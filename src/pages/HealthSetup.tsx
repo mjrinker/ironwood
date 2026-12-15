@@ -23,6 +23,13 @@ const SAMPLE = {
   ],
 };
 
+const MEASURE_ROWS: [string, string, string][] = [
+  ['weightKg', 'Weight', 'kg (or weightLb in lb)'],
+  ['bodyFatPercent', 'Body Fat Percentage', '%'],
+  ['leanBodyMassKg', 'Lean Body Mass', 'kg (or leanBodyMassLb in lb)'],
+  ['waistCm', 'Waist Circumference', 'cm (or waistIn in in)'],
+];
+
 const INTAKE_TIMES: [string, string][] = [
   ['before', '15 minutes before the workout started'],
   ['during', 'The middle of the workout (water goes here)'],
@@ -207,12 +214,24 @@ export function HealthSetup() {
           Make a second shortcut named <code>{s.healthMeasureShortcut}</code>, then add <b>Get Dictionary from Input</b>.
         </li>
         <li>
-          Read <code>weightKg</code> (or <code>weightLb</code>), <code>bodyFatPercent</code> and <code>waistCm</code>. Each can be empty, so wrap each one in <b>If … has any value</b>.
-        </li>
-        <li>
-          For each value, add <b>Log Health Sample</b>: Weight, Body Fat Percentage and Waist Circumference, with the date from <code>date</code>.
+          For each of these, add <b>Get Dictionary Value</b> for the key, then <b>If</b> <i>Dictionary Value</i> <b>has any value</b> (anything you didn't measure is empty), and inside it <b>Log Health Sample</b> with that type and the date from <code>date</code>:
         </li>
       </ol>
+      <div className="list" style={{ margin: '0 16px' }}>
+        {MEASURE_ROWS.map(([key, type, unit]) => (
+          <div key={key} className="list-row">
+            <div className="grow t">
+              <code>{key}</code>
+            </div>
+            <span className="val">
+              {type} · {unit}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="tip" style={{ marginTop: 12 }}>
+        Lean body mass is what you logged, or if you didn't, it's worked out from weight and body fat measured together (then <code>leanBodyMassEstimated</code> is <code>true</code>). Health has no place for the other measurements, but they're all sent too, in cm and inches: <code>neckCm</code>, <code>neckIn</code>, <code>shouldersCm</code>, <code>chestCm</code>, <code>leftBicepCm</code>, <code>rightBicepCm</code>, <code>leftForearmCm</code>, <code>rightForearmCm</code>, <code>abdomenCm</code>, <code>hipsCm</code>, <code>leftThighCm</code>, <code>rightThighCm</code>, <code>leftCalfCm</code> and <code>rightCalfCm</code> (each with an <code>In</code> twin), handy for a note or another app.
+      </div>
 
       <div className="tip" style={{ marginBottom: 24 }}>
         When the Shortcut finishes, iOS leaves you in the Shortcuts app. Swipe back or use the app switcher to get back to Ironwood. Your workout is already saved.

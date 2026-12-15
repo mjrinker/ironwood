@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon';
 import { actionSheet, confirmDanger, Nav, NumInput, Sheet, toast } from '../components/ui';
 import { db, uid } from '../db';
 import { fmtDate, fromDisplayLength, fromDisplayWeight, toDisplayLength, toDisplayWeight, trimNum } from '../lib/format';
-import { measurementPayload, runShortcut } from '../lib/health';
+import { HEALTH_KEYS, measurementPayload, runShortcut } from '../lib/health';
 import { useSettings } from '../store/settings';
 import type { MeasureKey, Measurement } from '../types';
 import { toLocalInput } from './SaveWorkout';
@@ -13,6 +13,7 @@ import { toLocalInput } from './SaveWorkout';
 const LABEL: Record<MeasureKey, string> = {
   weight: 'Body Weight',
   bodyFat: 'Body Fat',
+  leanMass: 'Lean Body Mass',
   neck: 'Neck',
   shoulders: 'Shoulders',
   chest: 'Chest',
@@ -36,9 +37,10 @@ export function Measurements() {
   const [metric, setMetric] = useState<MeasureKey>('weight');
   const [editing, setEditing] = useState<Measurement | null>(null);
 
-  const unit = (k: MeasureKey) => (k === 'weight' ? settings.weightUnit : k === 'bodyFat' ? '%' : settings.lengthUnit);
-  const toD = (k: MeasureKey, v: number) => (k === 'weight' ? toDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : toDisplayLength(v, settings.lengthUnit));
-  const fromD = (k: MeasureKey, v: number) => (k === 'weight' ? fromDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : fromDisplayLength(v, settings.lengthUnit));
+  const mass = (k: MeasureKey) => k === 'weight' || k === 'leanMass';
+  const unit = (k: MeasureKey) => (mass(k) ? settings.weightUnit : k === 'bodyFat' ? '%' : settings.lengthUnit);
+  const toD = (k: MeasureKey, v: number) => (mass(k) ? toDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : toDisplayLength(v, settings.lengthUnit));
+  const fromD = (k: MeasureKey, v: number) => (mass(k) ? fromDisplayWeight(v, settings.weightUnit) : k === 'bodyFat' ? v : fromDisplayLength(v, settings.lengthUnit));
 
   const series = list
     .filter((m) => m.values[metric] != null)
@@ -51,7 +53,7 @@ export function Measurements() {
     if (!Object.keys(clean.values).length) return toast('Enter at least one value');
     await db.measurements.put(clean);
     setEditing(null);
-    if (settings.healthEnabled && settings.healthAutoRun && (clean.values.weight != null || clean.values.bodyFat != null || clean.values.waist != null)) {
+    if (settings.healthEnabled && settings.healthAutoRun && HEALTH_KEYS.some((k) => clean.values[k] != null)) {
       setTimeout(() => runShortcut(settings.healthMeasureShortcut, measurementPayload(clean)), 300);
     }
   };

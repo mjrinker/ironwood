@@ -40,6 +40,7 @@ const MYO_IN = /** @type {Record<string, string>} */ ({ MINI_SETS: 'mini', EXTRA
 export const MEASURES = /** @type {Record<string, string>} */ ({
   weightKg: 'weight_kg',
   bodyFatPercent: 'body_fat_pct',
+  leanBodyMassKg: 'lean_mass_kg',
   neckCm: 'neck_cm',
   shouldersCm: 'shoulders_cm',
   chestCm: 'chest_cm',

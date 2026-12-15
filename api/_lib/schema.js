@@ -582,6 +582,7 @@ type BodyMeasurement {
   measuredAt: DateTime!
   weightKg: Float
   bodyFatPercent: Float
+  leanBodyMassKg: Float
   neckCm: Float
   shouldersCm: Float
   chestCm: Float
@@ -613,6 +614,7 @@ input BodyMeasurementInput {
   date: Date
   weightKg: Float
   bodyFatPercent: Float
+  leanBodyMassKg: Float
   neckCm: Float
   shouldersCm: Float
   chestCm: Float

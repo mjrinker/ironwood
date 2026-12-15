@@ -138,7 +138,7 @@ export const HEVY_ALIAS: Record<string, string> = {
 };
 /** Hevy body measurement fields -> ours. Lengths are cm on both sides; Hevy has used both `waist` and `waist_cm`. */
 const MEASURE: Record<string, MeasureKey> = {
-  weight_kg: 'weight', fat_percent: 'bodyFat', neck: 'neck', shoulder: 'shoulders', shoulders: 'shoulders', chest: 'chest',
+  weight_kg: 'weight', fat_percent: 'bodyFat', lean_mass_kg: 'leanMass', lean_body_mass_kg: 'leanMass', lean_mass: 'leanMass', neck: 'neck', shoulder: 'shoulders', shoulders: 'shoulders', chest: 'chest',
   left_bicep: 'leftBicep', right_bicep: 'rightBicep', left_forearm: 'leftForearm', right_forearm: 'rightForearm',
   abdomen: 'abdomen', waist: 'waist', hips: 'hips', left_thigh: 'leftThigh', right_thigh: 'rightThigh', left_calf: 'leftCalf', right_calf: 'rightCalf',
 };

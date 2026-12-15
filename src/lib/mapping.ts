@@ -130,6 +130,7 @@ export function exerciseOut(e: Exercise, deletedAt?: number) {
 export const MEASURE_COLUMN: Record<MeasureKey, string> = {
   weight: 'weight_kg',
   bodyFat: 'body_fat_pct',
+  leanMass: 'lean_mass_kg',
   neck: 'neck_cm',
   shoulders: 'shoulders_cm',
   chest: 'chest_cm',

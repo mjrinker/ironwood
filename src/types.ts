@@ -246,6 +246,7 @@ export interface Gym {
 export type MeasureKey =
   | 'weight'
   | 'bodyFat'
+  | 'leanMass'
   | 'neck'
   | 'shoulders'
   | 'chest'

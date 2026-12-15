@@ -37,7 +37,7 @@ const workout: Workout = {
     { id: id(), exerciseId: 'running', notes: '', restSec: 0, supersetId: null, sets: [{ id: id(), type: 'normal', distance: 5.25, duration: 1530, done: true }] },
   ],
 };
-const measurement: Measurement = { id: id(), date: Date.parse('2026-12-01T07:00:00.000Z'), values: { weight: 81.4, bodyFat: 14.5, waist: 82 } };
+const measurement: Measurement = { id: id(), date: Date.parse('2026-12-01T07:00:00.000Z'), values: { weight: 81.4, bodyFat: 14.5, leanMass: 69.6, waist: 82, leftBicep: 38.5 } };
 
 await db.query('select sync_push($1)', [{ routines: [routineOut(routine)], workouts: [workoutOut(workout)], measurements: [measurementOut(measurement)] }]);
 

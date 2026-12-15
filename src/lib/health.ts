@@ -1,6 +1,6 @@
 import { db } from '../db';
 import type { Settings } from '../store/settings';
-import type { Exercise, Measurement, Workout } from '../types';
+import type { Exercise, MeasureKey, Measurement, Workout } from '../types';
 import { KG_PER_LB, CM_PER_IN } from './format';
 import { fmtSet } from './setfmt';
 import { healthTotals, intakeByTiming } from './intake';
@@ -62,17 +62,33 @@ export async function workoutPayload(w: Workout, exMap: Map<string, Exercise>, s
   };
 }
 
+/** Measurements Apple Health has a type for (the rest are sent too, for notes or other apps). */
+export const HEALTH_KEYS: MeasureKey[] = ['weight', 'bodyFat', 'leanMass', 'waist'];
+/** Lengths, by the name they're sent under (neckCm / neckIn …). */
+const LENGTHS: MeasureKey[] = ['neck', 'shoulders', 'chest', 'leftBicep', 'rightBicep', 'leftForearm', 'rightForearm', 'abdomen', 'waist', 'hips', 'leftThigh', 'rightThigh', 'leftCalf', 'rightCalf'];
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Lean body mass in kg: as logged, or else worked out from weight and body fat measured together. */
+export function leanMassOf(v: Measurement['values']): { kg: number; estimated: boolean } | null {
+  if (v.leanMass != null) return { kg: v.leanMass, estimated: false };
+  if (v.weight != null && v.bodyFat != null) return { kg: v.weight * (1 - v.bodyFat / 100), estimated: true };
+  return null;
+}
+
 export function measurementPayload(m: Measurement) {
   const v = m.values;
+  const lean = leanMassOf(v);
   return {
     kind: 'measurement',
     date: localStamp(m.date),
     dateISO: new Date(m.date).toISOString(),
     weightKg: v.weight ?? null,
-    weightLb: v.weight != null ? Math.round((v.weight / KG_PER_LB) * 10) / 10 : null,
+    weightLb: v.weight != null ? r1(v.weight / KG_PER_LB) : null,
     bodyFatPercent: v.bodyFat ?? null,
-    waistCm: v.waist ?? null,
-    waistIn: v.waist != null ? Math.round((v.waist / CM_PER_IN) * 10) / 10 : null,
+    leanBodyMassKg: lean ? r1(lean.kg) : null,
+    leanBodyMassLb: lean ? r1(lean.kg / KG_PER_LB) : null,
+    leanBodyMassEstimated: lean?.estimated ?? false,
+    ...Object.fromEntries(LENGTHS.flatMap((k) => [[`${k}Cm`, v[k] ?? null], [`${k}In`, v[k] != null ? r1(v[k]! / CM_PER_IN) : null]])),
   };
 }
 
