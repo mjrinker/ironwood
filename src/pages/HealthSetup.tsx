@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { Nav, NumInput, Toggle, toast } from '../components/ui';
 import { fromDisplayWeight, toDisplayWeight, trimNum } from '../lib/format';
 import { isIOS, runShortcut } from '../lib/health';
@@ -22,6 +23,12 @@ const SAMPLE = {
     { timing: 'after', date: '2026-12-09 08:04:00', proteinG: 25, energyKcal: 120, carbsG: 3, waterMl: 0, '…': '…', supplements: 'After: Whey Protein' },
   ],
 };
+
+/** Ready-made Shortcuts: name, iCloud link, and the setting that holds the name. */
+const SHORTCUTS: [string, string, 'healthWorkoutShortcut' | 'healthMeasureShortcut'][] = [
+  ['Ironwood Workout', 'https://www.icloud.com/shortcuts/c99785b5c05c4b08af82f73228d49b94', 'healthWorkoutShortcut'],
+  ['Ironwood Measurement', 'https://www.icloud.com/shortcuts/866f2e531592494687ea8ee8d7498925', 'healthMeasureShortcut'],
+];
 
 const MEASURE_ROWS: [string, string, string][] = [
   ['weightKg', 'Weight', 'kg (or weightLb in lb)'],
@@ -119,7 +126,29 @@ export function HealthSetup() {
       )}
 
       <div className="section-head">
-        <h2>Build the workout Shortcut</h2>
+        <h2>Get the Shortcuts</h2>
+      </div>
+      <p className="pad" style={{ fontSize: 14, marginTop: 0 }}>
+        The quickest way: add the ready-made Shortcuts instead of building your own. On your iPhone, open each link and tap <b>Add Shortcut</b>.
+      </p>
+      <div className="pad">
+        {SHORTCUTS.map(([name, url]) => (
+          <a key={name} className="btn secondary" style={{ marginBottom: 10 }} href={url} target="_blank" rel="noreferrer">
+            <Icon name="download" size={20} /> Get “{name}”
+          </a>
+        ))}
+      </div>
+      {SHORTCUTS.some(([name, , key]) => s[key] !== name) && (
+        <div className="tip">
+          Your shortcut names above are different from the ready-made ones. Change them back to <code>{SHORTCUTS[0][0]}</code> and <code>{SHORTCUTS[1][0]}</code>, or rename the Shortcuts after adding them to match.
+        </div>
+      )}
+      <div className="tip">
+        After adding them, turn on <b>Sync with Apple Health</b> above, tap <b>Run workout shortcut with test data</b> once, and allow Shortcuts to write to Health. Delete the test workout from Health afterwards.
+      </div>
+
+      <div className="section-head">
+        <h2>Or build the workout Shortcut</h2>
       </div>
       <ol className="steps">
         <li>
@@ -159,11 +188,13 @@ export function HealthSetup() {
       </p>
       <div className="list" style={{ margin: '0 16px 12px' }}>
         {INTAKE_TIMES.map(([t, when]) => (
-          <div key={t} className="list-row">
-            <div className="grow t">
-              <code>{t}</code>
+          <div key={t} className="list-row key-row">
+            <div className="grow">
+              <div className="t">
+                <code>{t}</code>
+              </div>
+              <div className="s">{when}</div>
             </div>
-            <span className="val">{when}</span>
           </div>
         ))}
       </div>
@@ -187,15 +218,13 @@ export function HealthSetup() {
       </ol>
       <div className="list" style={{ margin: '0 16px' }}>
         {INTAKE_ROWS.map(([key, type, unit]) => (
-          <div key={key} className="list-row">
+          <div key={key} className="list-row key-row">
             <div className="grow">
               <div className="t">
                 <code>{key}</code>
               </div>
+              <div className="s">{type} · {unit}</div>
             </div>
-            <span className="val">
-              {type} · {unit}
-            </span>
           </div>
         ))}
       </div>
@@ -219,13 +248,13 @@ export function HealthSetup() {
       </ol>
       <div className="list" style={{ margin: '0 16px' }}>
         {MEASURE_ROWS.map(([key, type, unit]) => (
-          <div key={key} className="list-row">
-            <div className="grow t">
-              <code>{key}</code>
+          <div key={key} className="list-row key-row">
+            <div className="grow">
+              <div className="t">
+                <code>{key}</code>
+              </div>
+              <div className="s">{type} · {unit}</div>
             </div>
-            <span className="val">
-              {type} · {unit}
-            </span>
           </div>
         ))}
       </div>
