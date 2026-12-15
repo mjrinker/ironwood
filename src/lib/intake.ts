@@ -10,18 +10,17 @@ export const TIMINGS: [IntakeTiming, string][] = [
 export type SupplementKind = 'protein' | 'preworkout' | 'creatine' | 'electrolytes' | 'aminos' | 'carbs' | 'caffeine' | 'other';
 
 export type NutrientKey =
-  | 'calories_kcal'
-  | 'protein_g'
-  | 'carbs_g'
-  | 'sugar_g'
-  | 'fat_g'
-  | 'caffeine_mg'
-  | 'creatine_g'
-  | 'aminos_g'
-  | 'sodium_mg'
-  | 'potassium_mg'
-  | 'magnesium_mg'
-  | 'calcium_mg';
+  // macros
+  | 'calories_kcal' | 'protein_g' | 'carbs_g' | 'fiber_g' | 'sugar_g' | 'fat_g' | 'saturated_fat_g' | 'monounsaturated_fat_g'
+  | 'polyunsaturated_fat_g' | 'cholesterol_mg' | 'water_ml'
+  // supplements Health has no type for
+  | 'caffeine_mg' | 'creatine_g' | 'aminos_g'
+  // vitamins
+  | 'vitamin_a_mcg' | 'thiamin_mg' | 'riboflavin_mg' | 'niacin_mg' | 'pantothenic_acid_mg' | 'vitamin_b6_mg' | 'biotin_mcg'
+  | 'folate_mcg' | 'vitamin_b12_mcg' | 'vitamin_c_mg' | 'vitamin_d_mcg' | 'vitamin_e_mg' | 'vitamin_k_mcg'
+  // minerals
+  | 'sodium_mg' | 'potassium_mg' | 'magnesium_mg' | 'calcium_mg' | 'chloride_mg' | 'phosphorus_mg' | 'iron_mg' | 'zinc_mg'
+  | 'copper_mg' | 'manganese_mg' | 'selenium_mcg' | 'chromium_mcg' | 'molybdenum_mcg' | 'iodine_mcg';
 
 /** Amounts in one serving. */
 export type Nutrients = Partial<Record<NutrientKey, number>>;
@@ -43,29 +42,69 @@ export interface Intake {
   items: IntakeItem[];
 }
 
+export type NutrientUnit = 'kcal' | 'g' | 'mg' | 'mcg' | 'mL';
+export type NutrientGroup = 'Basics' | 'Vitamins' | 'Minerals';
+export const NUTRIENT_GROUPS: NutrientGroup[] = ['Basics', 'Vitamins', 'Minerals'];
+
 export interface NutrientInfo {
   key: NutrientKey;
   label: string;
-  unit: 'kcal' | 'g' | 'mg';
+  unit: NutrientUnit;
+  group: NutrientGroup;
   /** The Apple Health type the Shortcut logs it as, when Health has one. */
   health?: string;
-  /** The payload key the Shortcut reads. */
-  payload: string;
 }
 
+const N = (key: NutrientKey, label: string, unit: NutrientUnit, group: NutrientGroup, health: string | null = label): NutrientInfo => ({
+  key,
+  label,
+  unit,
+  group,
+  ...(health ? { health } : {}),
+});
+
 export const NUTRIENTS: NutrientInfo[] = [
-  { key: 'calories_kcal', label: 'Calories', unit: 'kcal', health: 'Dietary Energy', payload: 'energyKcal' },
-  { key: 'protein_g', label: 'Protein', unit: 'g', health: 'Protein', payload: 'proteinG' },
-  { key: 'carbs_g', label: 'Carbs', unit: 'g', health: 'Carbohydrates', payload: 'carbsG' },
-  { key: 'sugar_g', label: 'Sugar', unit: 'g', health: 'Dietary Sugar', payload: 'sugarG' },
-  { key: 'fat_g', label: 'Fat', unit: 'g', health: 'Total Fat', payload: 'fatG' },
-  { key: 'caffeine_mg', label: 'Caffeine', unit: 'mg', health: 'Caffeine', payload: 'caffeineMg' },
-  { key: 'creatine_g', label: 'Creatine', unit: 'g', payload: 'creatineG' },
-  { key: 'aminos_g', label: 'Amino Acids (BCAA/EAA)', unit: 'g', payload: 'aminosG' },
-  { key: 'sodium_mg', label: 'Sodium', unit: 'mg', health: 'Sodium', payload: 'sodiumMg' },
-  { key: 'potassium_mg', label: 'Potassium', unit: 'mg', health: 'Potassium', payload: 'potassiumMg' },
-  { key: 'magnesium_mg', label: 'Magnesium', unit: 'mg', health: 'Magnesium', payload: 'magnesiumMg' },
-  { key: 'calcium_mg', label: 'Calcium', unit: 'mg', health: 'Calcium', payload: 'calciumMg' },
+  N('calories_kcal', 'Calories', 'kcal', 'Basics', 'Dietary Energy'),
+  N('protein_g', 'Protein', 'g', 'Basics'),
+  N('carbs_g', 'Carbs', 'g', 'Basics', 'Carbohydrates'),
+  N('fiber_g', 'Fiber', 'g', 'Basics'),
+  N('sugar_g', 'Sugar', 'g', 'Basics', 'Dietary Sugar'),
+  N('fat_g', 'Fat', 'g', 'Basics', 'Total Fat'),
+  N('saturated_fat_g', 'Saturated Fat', 'g', 'Basics'),
+  N('monounsaturated_fat_g', 'Monounsaturated Fat', 'g', 'Basics'),
+  N('polyunsaturated_fat_g', 'Polyunsaturated Fat', 'g', 'Basics'),
+  N('cholesterol_mg', 'Cholesterol', 'mg', 'Basics', 'Dietary Cholesterol'),
+  N('caffeine_mg', 'Caffeine', 'mg', 'Basics'),
+  N('creatine_g', 'Creatine', 'g', 'Basics', null),
+  N('aminos_g', 'Amino Acids (BCAA/EAA)', 'g', 'Basics', null),
+  N('water_ml', 'Water', 'mL', 'Basics'),
+  N('vitamin_a_mcg', 'Vitamin A', 'mcg', 'Vitamins'),
+  N('thiamin_mg', 'Thiamin (B1)', 'mg', 'Vitamins', 'Thiamin'),
+  N('riboflavin_mg', 'Riboflavin (B2)', 'mg', 'Vitamins', 'Riboflavin'),
+  N('niacin_mg', 'Niacin (B3)', 'mg', 'Vitamins', 'Niacin'),
+  N('pantothenic_acid_mg', 'Pantothenic Acid (B5)', 'mg', 'Vitamins', 'Pantothenic Acid'),
+  N('vitamin_b6_mg', 'Vitamin B6', 'mg', 'Vitamins'),
+  N('biotin_mcg', 'Biotin (B7)', 'mcg', 'Vitamins', 'Biotin'),
+  N('folate_mcg', 'Folate (B9)', 'mcg', 'Vitamins', 'Folate'),
+  N('vitamin_b12_mcg', 'Vitamin B12', 'mcg', 'Vitamins'),
+  N('vitamin_c_mg', 'Vitamin C', 'mg', 'Vitamins'),
+  N('vitamin_d_mcg', 'Vitamin D', 'mcg', 'Vitamins'),
+  N('vitamin_e_mg', 'Vitamin E', 'mg', 'Vitamins'),
+  N('vitamin_k_mcg', 'Vitamin K', 'mcg', 'Vitamins'),
+  N('sodium_mg', 'Sodium', 'mg', 'Minerals'),
+  N('potassium_mg', 'Potassium', 'mg', 'Minerals'),
+  N('magnesium_mg', 'Magnesium', 'mg', 'Minerals'),
+  N('calcium_mg', 'Calcium', 'mg', 'Minerals'),
+  N('chloride_mg', 'Chloride', 'mg', 'Minerals'),
+  N('phosphorus_mg', 'Phosphorus', 'mg', 'Minerals'),
+  N('iron_mg', 'Iron', 'mg', 'Minerals'),
+  N('zinc_mg', 'Zinc', 'mg', 'Minerals'),
+  N('copper_mg', 'Copper', 'mg', 'Minerals'),
+  N('manganese_mg', 'Manganese', 'mg', 'Minerals'),
+  N('selenium_mcg', 'Selenium', 'mcg', 'Minerals'),
+  N('chromium_mcg', 'Chromium', 'mcg', 'Minerals'),
+  N('molybdenum_mcg', 'Molybdenum', 'mcg', 'Minerals'),
+  N('iodine_mcg', 'Iodine', 'mcg', 'Minerals'),
 ];
 export const NUTRIENT = Object.fromEntries(NUTRIENTS.map((n) => [n.key, n])) as Record<NutrientKey, NutrientInfo>;
 
@@ -119,7 +158,7 @@ export function totals(intake: Intake | null | undefined): Nutrients {
 /** "25 g protein · 200 mg caffeine" (the largest few). */
 export function fmtNutrients(n: Nutrients, max = 3) {
   const order = NUTRIENTS.filter((x) => n[x.key]);
-  const parts = order.slice(0, max).map((x) => `${round(n[x.key]!)} ${x.unit} ${x.key === 'calories_kcal' ? '' : x.label.toLowerCase()}`.trim());
+  const parts = order.slice(0, max).map((x) => `${round(n[x.key]!)} ${x.unit} ${x.key === 'calories_kcal' ? '' : /[A-Z]/.test(x.label.slice(1)) ? x.label : x.label.toLowerCase()}`.trim());
   return parts.join(' · ') + (order.length > max ? ' …' : '');
 }
 
@@ -128,19 +167,9 @@ export const itemName = (it: Pick<IntakeItem, 'brand' | 'product' | 'kind'>) =>
 
 export const isEmpty = (i: Intake | null | undefined) => !i || (!i.waterMl && !i.items.length);
 
-/** What the Apple Health Shortcut gets: every total (0 when none), so it can check each with "If > 0". */
-export function healthTotals(intake: Intake | null | undefined) {
-  const t = totals(intake);
-  const ml = Math.round(intake?.waterMl ?? 0);
-  return {
-    waterMl: ml,
-    waterFlOz: round(ml / ML_PER_FLOZ),
-    ...Object.fromEntries(NUTRIENTS.map((n) => [n.payload, t[n.key] ?? 0])),
-    supplements: (intake?.items ?? [])
-      .map((it) => `${TIMINGS.find(([k]) => k === it.timing)![1]}: ${itemName(it)}${it.servings !== 1 ? ` ×${it.servings}` : ''}`)
-      .join('\n'),
-  } as { waterMl: number; waterFlOz: number; supplements: string } & Record<string, number>;
-}
+/** Every supplement by name, one a line ("Before: Ghost Legend ×2"), handy for a note. */
+export const supplementNames = (intake: Intake | null | undefined) =>
+  (intake?.items ?? []).map((it) => `${TIMINGS.find(([k]) => k === it.timing)![1]}: ${itemName(it)}${it.servings !== 1 ? ` ×${it.servings}` : ''}`).join('\n');
 
 /** When each timing is logged in Health: 15 minutes before the start, the middle of the workout, the end. */
 export const BEFORE_LEAD_MS = 15 * 60_000;
@@ -150,31 +179,17 @@ export function timingAt(timing: IntakeTiming, start: number, end: number): numb
   return end;
 }
 
-/**
- * The Health samples, one per timing that has something: when (ms) plus that timing's totals
- * (every key, 0 when none) and names. Water goes with "during", the middle of the workout.
- */
-export function intakeByTiming(intake: Intake | null | undefined, start: number, end: number) {
-  const out: { timing: IntakeTiming; at: number; waterMl: number; supplements: string; [k: string]: number | string }[] = [];
-  for (const [timing] of TIMINGS) {
-    const items = (intake?.items ?? []).filter((it) => it.timing === timing);
-    const waterMl = timing === 'during' ? intake?.waterMl : undefined;
-    if (!items.length && !waterMl) continue;
-    out.push({ timing, at: timingAt(timing, start, end), ...healthTotals({ waterMl, items }) });
-  }
-  return out;
-}
-
 // ---- one Health sample per nutrient, for the Shortcut to loop over
 
 /** Amounts in every unit Shortcuts offers for that kind of sample, by the unit's name there. */
 const sig = (n: number) => Number(n.toPrecision(6));
-export function unitValues(unit: 'g' | 'mg' | 'kcal' | 'mL', amount: number): Record<string, number> {
+export function unitValues(unit: NutrientUnit, amount: number): Record<string, number> {
   if (unit === 'kcal') return { Cal: sig(amount), kcal: sig(amount), cal: sig(amount * 1000), J: sig(amount * 4184), kJ: sig(amount * 4.184) };
   if (unit === 'mL')
     return { 'fl oz (US)': sig(amount / 29.5735295625), 'pt (US)': sig(amount / 473.176473), 'pt (Imperial)': sig(amount / 568.26125), 'fl oz (Imperial)': sig(amount / 28.4130625), L: sig(amount / 1000), mL: sig(amount) };
-  const g = unit === 'mg' ? amount / 1000 : amount;
-  return { mg: sig(g * 1000), lbs: sig(g / 453.59237), st: sig(g / 6350.29318), g: sig(g), oz: sig(g / 28.349523125), kg: sig(g / 1000) };
+  const g = unit === 'mcg' ? amount / 1e6 : unit === 'mg' ? amount / 1000 : amount;
+  // Health offers mcg only for the types measured in it.
+  return { ...(unit === 'mcg' ? { mcg: sig(amount) } : {}), mg: sig(g * 1000), g: sig(g), kg: sig(g / 1000), oz: sig(g / 28.349523125), lbs: sig(g / 453.59237), st: sig(g / 6350.29318) };
 }
 
 export interface HealthNutrient {
@@ -183,7 +198,7 @@ export interface HealthNutrient {
   at: number;
   /** The Apple Health type, as Log Health Sample names it. */
   appleHealthName: string;
-  /** The amount in its usual unit (mg, g, kcal or mL), and that unit. */
+  /** The amount in its usual unit (mcg, mg, g, kcal or mL), and that unit. */
   value: number;
   unit: string;
   /** The same amount in every unit Shortcuts offers for the type. */
@@ -235,7 +250,7 @@ export function readNutrients(raw: unknown): Nutrients {
   const per: Nutrients = {};
   const p = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   for (const n of NUTRIENTS) {
-    const v = amount(Number(p[n.key]), n.unit === 'mg' ? 100_000 : 10_000);
+    const v = amount(Number(p[n.key]), n.unit === 'mcg' ? 10_000_000 : n.unit === 'mg' ? 100_000 : 10_000);
     if (v) per[n.key] = v;
   }
   return per;

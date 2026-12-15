@@ -3,7 +3,7 @@ import type { Settings } from '../store/settings';
 import type { Exercise, MeasureKey, Measurement, Workout } from '../types';
 import { KG_PER_LB, CM_PER_IN } from './format';
 import { fmtSet } from './setfmt';
-import { healthNutrients, healthTotals, intakeByTiming } from './intake';
+import { healthNutrients, supplementNames } from './intake';
 import { workoutSetCount, workoutVolume } from './stats';
 
 /*
@@ -56,12 +56,7 @@ export async function workoutPayload(w: Workout, exMap: Map<string, Exercise>, s
     // Supplements and water: one entry per Health sample, naming its type, so the Shortcut logs
     // them all with one Log Health Sample in a loop (new nutrients need no Shortcut changes).
     nutrients: healthNutrients(w.intake, w.start, w.end).map(({ at, ...x }) => ({ ...x, date: localStamp(at), dateISO: new Date(at).toISOString() })),
-    // Older layouts, for Shortcuts set up before: one entry per timing (before, during, after) to
-    // loop over: when to log it (15 min before the start, the middle, the end) and its totals.
-    intakeTimes: intakeByTiming(w.intake, w.start, w.end).map(({ at, ...x }) => ({ ...x, date: localStamp(at), dateISO: new Date(at).toISOString() })),
-    // The whole workout's totals at the end, as before, for Shortcuts set up that way.
-    intakeDate: localStamp(w.end),
-    ...healthTotals(w.intake),
+    supplements: supplementNames(w.intake),
   };
 }
 

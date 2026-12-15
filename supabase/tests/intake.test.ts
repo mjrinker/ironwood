@@ -3,7 +3,7 @@
 // through the real sync functions.
 // @ts-expect-error -- plain JS module shared by the database tests
 import { createDb } from './setup.mjs';
-import { healthNutrients, unitValues, healthTotals, intakeByTiming, timingAt, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
+import { healthNutrients, unitValues, supplementNames, NUTRIENTS, timingAt, intakeIn, intakeOut, isEmpty, lastIntake, pastProducts, totals, ML_PER_FLOZ, fmtWater, type Intake } from '../../src/lib/intake.ts';
 import { workoutIn, workoutOut } from '../../src/lib/mapping.ts';
 import type { Workout } from '../../src/types.ts';
 
@@ -19,24 +19,11 @@ const intake: Intake = { waterMl: 900, items: [pre, whey] };
 // ---- totals and Health
 const t = totals(intake);
 ok(t.protein_g === 36 && t.calories_kcal === 190 && t.caffeine_mg === 250 && t.fat_g === 2.3, 'totals: per serving × servings, added up');
-const h = healthTotals(intake);
-ok(h.waterMl === 900 && h.waterFlOz === 30.4 && h.proteinG === 36 && h.caffeineMg === 250 && h.energyKcal === 190, 'Health payload totals');
-ok(h.sodiumMg === 0 && h.creatineG === 0 && h.potassiumMg === 0, 'every key there, 0 when none (so the Shortcut can test > 0)');
-ok(h.supplements === 'Before: Ghost Legend\nAfter: Optimum Gold Standard Whey ×1.5', 'names for a note');
-const none = healthTotals(null);
-ok(none.waterMl === 0 && none.proteinG === 0 && none.supplements === '', 'no intake: all zero');
-// ---- one Health entry per timing
+ok(supplementNames(intake) === 'Before: Ghost Legend\nAfter: Optimum Gold Standard Whey ×1.5' && supplementNames(null) === '', 'names for a note');
+// ---- when each timing is logged
 const S = Date.UTC(2026, 11, 9, 13, 0), E = S + 60 * 60_000;
 ok(timingAt('before', S, E) === S - 15 * 60_000 && timingAt('during', S, E) === S + 30 * 60_000 && timingAt('after', S, E) === E, 'before: 15 min before the start; during: the middle; after: the end');
 const mid = { timing: 'during' as const, kind: 'electrolytes' as const, brand: 'LMNT', product: '', serving: '1 stick', servings: 1, per: { sodium_mg: 1000 } };
-const by = intakeByTiming({ waterMl: 900, items: [pre, mid, whey] }, S, E);
-ok(by.map((x) => x.timing).join() === 'before,during,after', 'one entry per timing, in order');
-ok(by[0].caffeineMg === 250 && by[0].proteinG === 0 && by[0].waterMl === 0 && by[0].at === S - 15 * 60_000 && by[0].supplements === 'Before: Ghost Legend', 'before: just the pre-workout, 15 min before');
-ok(by[1].sodiumMg === 1000 && by[1].waterMl === 900 && by[1].waterFlOz === 30.4 && by[1].caffeineMg === 0 && by[1].at === S + 30 * 60_000, 'during: electrolytes and the water, at the middle');
-ok(by[2].proteinG === 36 && by[2].energyKcal === 180 && by[2].sodiumMg === 0 && by[2].at === E, 'after: the protein, at the end');
-const waterOnly = intakeByTiming({ waterMl: 500, items: [] }, S, E);
-ok(waterOnly.length === 1 && waterOnly[0].timing === 'during' && waterOnly[0].waterMl === 500, 'only water: one entry, during');
-ok(intakeByTiming({ items: [whey] }, S, E).map((x) => x.timing).join() === 'after' && intakeByTiming(null, S, E).length === 0, 'timings with nothing are left out');
 // ---- one Health sample per nutrient
 const hn = healthNutrients({ waterMl: 750, items: [pre, mid, whey, { ...pre, timing: 'after', kind: 'creatine', brand: '', product: '', per: { creatine_g: 5 } }] }, S, E);
 const brief = hn.map((x) => `${x.timing}:${x.appleHealthName}=${x.value}${x.unit}`).join(' ');
@@ -49,6 +36,26 @@ ok(vc.mg === 200 && vc.g === 0.2 && vc.kg === 0.0002 && vc.lbs === 0.000440925 &
 ok(ve.Cal === 10 && ve.kcal === 10 && ve.cal === 10000 && ve.J === 41840 && ve.kJ === 41.84, 'energy in every unit');
 ok(unitValues('g', 25).mg === 25000 && hn[5].values.g === 36, 'grams to milligrams, and values match the amount');
 ok(healthNutrients(null, S, E).length === 0 && healthNutrients({ waterMl: 0, items: [] }, S, E).length === 0, 'nothing logged: no samples');
+// Every type Apple Health's Log Health Sample offers for nutrition, with the units it offers.
+const MASS = ['mg', 'g', 'kg', 'oz', 'lbs', 'st'], MICRO = ['mcg', ...MASS];
+const ENERGY = ['Cal', 'kcal', 'cal', 'J', 'kJ'], VOLUME = ['fl oz (US)', 'pt (US)', 'pt (Imperial)', 'fl oz (Imperial)', 'L', 'mL'];
+const APPLE: Record<string, string[]> = {
+  Biotin: MICRO, Caffeine: MASS, Calcium: MASS, Carbohydrates: MASS, Chloride: MASS, Chromium: MICRO, Copper: MASS, 'Dietary Cholesterol': MASS,
+  'Dietary Energy': ENERGY, 'Dietary Sugar': MASS, Fiber: MASS, Folate: MICRO, Iodine: MICRO, Iron: MASS, Magnesium: MASS, Manganese: MASS,
+  Molybdenum: MICRO, 'Monounsaturated Fat': MASS, Niacin: MASS, 'Pantothenic Acid': MASS, Phosphorus: MASS, 'Polyunsaturated Fat': MASS,
+  Potassium: MASS, Protein: MASS, Riboflavin: MASS, 'Saturated Fat': MASS, Selenium: MICRO, Sodium: MASS, Thiamin: MASS, 'Total Fat': MASS,
+  'Vitamin A': MICRO, 'Vitamin B6': MASS, 'Vitamin B12': MICRO, 'Vitamin C': MASS, 'Vitamin D': MICRO, 'Vitamin E': MASS, 'Vitamin K': MICRO,
+  Water: VOLUME, Zinc: MASS,
+};
+const named = NUTRIENTS.filter((n) => n.health);
+ok(named.length === Object.keys(APPLE).length && named.every((n) => APPLE[n.health!]), 'every Health nutrition type, by its exact name: ' + named.filter((n) => !APPLE[n.health!]).map((n) => n.health).join(', '));
+const wrongUnits = named.filter((n) => Object.keys(unitValues(n.unit, 1)).sort().join() !== [...APPLE[n.health!]].sort().join());
+ok(wrongUnits.length === 0, 'values has exactly the units Health offers for each type: ' + wrongUnits.map((n) => n.health).join(', '));
+const vb = unitValues('mcg', 30);
+ok(vb.mcg === 30 && vb.mg === 0.03 && vb.g === 0.00003, 'micrograms convert down the line');
+const multi = healthNutrients({ items: [{ timing: 'after', kind: 'other', brand: 'Thorne', product: 'Basic Nutrients', serving: '2 caps', servings: 2, per: { vitamin_d_mcg: 25, biotin_mcg: 150, zinc_mg: 7.5, water_ml: 250 } }] }, S, E);
+ok(multi.map((x) => `${x.appleHealthName}=${x.value}${x.unit}`).join(' ') === 'Water=500mL Biotin=300mcg Vitamin D=50mcg Zinc=15mg', 'vitamins, minerals and a drink\'s water, × servings: ' + multi.map((x) => `${x.appleHealthName}=${x.value}${x.unit}`).join(' '));
+ok(multi[0].supplement?.name === 'Thorne Basic Nutrients' && multi[0].values['fl oz (US)'] === 16.907, "a drink's water comes with its supplement");
 ok(fmtWater(750, 'ml') === '750 mL' && fmtWater(1500, 'ml') === '1.5 L' && fmtWater(16 * ML_PER_FLOZ, 'floz') === '16 fl oz', 'water shown in mL, L or fl oz');
 
 // ---- storage shape

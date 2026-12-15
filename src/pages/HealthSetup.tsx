@@ -22,6 +22,7 @@ const SAMPLE = {
     { timing: 'during', date: '2026-12-09 07:33:00', appleHealthName: 'Water', value: 750, unit: 'mL', values: { mL: 750, 'fl oz (US)': 25.3605, '…': '…' }, supplement: null },
     { timing: 'after', date: '2026-12-09 08:04:00', appleHealthName: 'Protein', value: 25, unit: 'g', values: { g: 25, mg: 25000, '…': '…' }, supplement: { category: 'Protein', name: 'XS Grass-fed Whey Protein' } },
   ],
+  supplements: 'Before: XS Pre-Workout Boost\nAfter: XS Grass-fed Whey Protein',
 };
 
 /** Ready-made Shortcuts: name, iCloud link, and the setting that holds the name. */
@@ -39,14 +40,12 @@ const MEASURE_ROWS: [string, string, string][] = [
 
 const INTAKE_TIMES: [string, string][] = [
   ['before', '15 minutes before the workout started'],
-  ['during', 'The middle of the workout (water goes here)'],
+  ['during', 'The middle of the workout (with the water you drank)'],
   ['after', 'When the workout ended'],
 ];
 
-const HEALTH_TYPES: [string, string][] = [
-  ['Water', 'mL'],
-  ...NUTRIENTS.filter((n) => n.health).map((n): [string, string] => [n.health!, n.unit]),
-];
+/** Every Health type a nutrients entry can name, A to Z. */
+const HEALTH_TYPES = [...new Set(NUTRIENTS.flatMap((n) => (n.health ? [n.health] : [])))].sort();
 
 export function HealthSetup() {
   const s = useSettings();
@@ -210,21 +209,9 @@ export function HealthSetup() {
         </li>
       </ol>
       <p className="pad faint" style={{ fontSize: 13 }}>
-        <code>unit</code> is mg, g, kcal or mL. If you'd rather choose the unit, <code>values</code> has the amount in every unit Health offers for that type (fl oz (US), L, oz, kJ …). Each entry also has <code>timing</code> and <code>supplement</code> (its <code>category</code> and <code>name</code>; empty for water). The Health types it can name:
+        <code>unit</code> is mcg, mg, g, kcal or mL. If you'd rather choose the unit, <code>values</code> has the amount in every unit Health offers for that type (fl oz (US), L, oz, kJ …). Each entry also has <code>timing</code> and <code>supplement</code> (its <code>category</code> and <code>name</code>; empty for the water you drank). The Health types it can name:
       </p>
-      <div className="list" style={{ margin: '0 16px' }}>
-        {HEALTH_TYPES.map(([type, unit]) => (
-          <div key={type} className="list-row key-row">
-            <div className="grow">
-              <div className="t">{type}</div>
-              <div className="s">{unit}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="tip" style={{ marginTop: 12 }}>
-        Set this up before? Ironwood still sends the older layouts (<code>intakeTimes</code>, and the totals with <code>intakeDate</code>), so an older Shortcut keeps working. Swap its steps for these rather than keeping both, or everything is logged twice.
-      </div>
+      <p className="pad" style={{ fontSize: 13, marginTop: 0 }}>{HEALTH_TYPES.join(', ')}.</p>
       <div className="tip" style={{ marginTop: 12 }}>
         Creatine and amino acids have no place in Health, so they're not in <code>nutrients</code>. Every supplement's name is in <code>supplements</code> (handy for a note). <b>Send to Apple Health again</b> on a workout logs these again, like the workout itself.
       </div>

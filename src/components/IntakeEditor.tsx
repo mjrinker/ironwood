@@ -6,6 +6,7 @@ import {
   KINDS,
   NUTRIENT,
   NUTRIENTS,
+  NUTRIENT_GROUPS,
   TIMINGS,
   WATER_STEPS,
   fmtNutrients,
@@ -212,15 +213,22 @@ export function SupplementFields<T extends SupplementDraft>({ value, onChange, s
           </button>
         )}
       </div>
-      {more && hidden.length > 0 && (
-        <div className="chips wrap" style={{ marginTop: 8 }}>
-          {hidden.map((n) => (
-            <button key={n.key} className="chip" onClick={() => setExtra([...extra, n.key])}>
-              + {n.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {more &&
+        NUTRIENT_GROUPS.map((g) => {
+          const list = hidden.filter((n) => n.group === g);
+          return list.length ? (
+            <div key={g}>
+              <div className="group-label">{g}</div>
+              <div className="chips wrap">
+                {list.map((n) => (
+                  <button key={n.key} className="chip" onClick={() => setExtra([...extra, n.key])}>
+                    + {n.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null;
+        })}
     </>
   );
 }
