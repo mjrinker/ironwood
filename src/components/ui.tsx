@@ -230,6 +230,21 @@ export function NumInput({
   );
 }
 
+/** A length of time as hours and minutes ("1 h 5 min"), in whole minutes. */
+export function DurationInput({ minutes, onChange }: { minutes: number | undefined; onChange: (minutes: number) => void }) {
+  const total = Math.max(0, Math.round(minutes ?? 0));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return (
+    <div className="dur-in">
+      <NumInput value={h} decimals={false} onChange={(v) => onChange(Math.max(0, v ?? 0) * 60 + m)} />
+      <span>h</span>
+      <NumInput value={m} decimals={false} onChange={(v) => onChange(h * 60 + Math.max(0, v ?? 0))} />
+      <span>min</span>
+    </div>
+  );
+}
+
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return <button className={'toggle' + (on ? ' on' : '')} role="switch" aria-checked={on} onClick={() => onChange(!on)} />;
 }

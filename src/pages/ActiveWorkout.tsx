@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ExerciseEditor, RestPicker } from '../components/ExerciseEditor';
 import { Icon } from '../components/Icon';
-import { ask, NumInput, Sheet } from '../components/ui';
+import { ask, DurationInput, Sheet } from '../components/ui';
 import { keepAwake } from '../lib/device';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { useExerciseMap, useTick, useWorkouts } from '../lib/hooks';
@@ -181,9 +181,6 @@ function StartTimeSheet({ start, onSave, onClose }: { start: number; onSave: (st
   useTick(1000, true);
   const now = Date.now();
   const total = Math.max(0, Math.floor((now - at) / 60000));
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  const setDur = (hours: number, mins: number) => setAt(Date.now() - (Math.max(0, hours) * 60 + Math.max(0, mins)) * 60000);
   const future = at > now;
   return (
     <Sheet open onClose={onClose} title="Start Time">
@@ -200,12 +197,7 @@ function StartTimeSheet({ start, onSave, onClose }: { start: number; onSave: (st
         </label>
         <div className="list-row">
           <div className="grow t">Duration</div>
-          <div className="dur-in">
-            <NumInput value={h} decimals={false} onChange={(v) => setDur(v ?? 0, m)} />
-            <span>h</span>
-            <NumInput value={m} decimals={false} onChange={(v) => setDur(h, v ?? 0)} />
-            <span>min</span>
-          </div>
+          <DurationInput minutes={total} onChange={(mins) => setAt(Date.now() - mins * 60000)} />
         </div>
       </div>
       <div className="chips" style={{ justifyContent: 'center', marginTop: 12 }}>

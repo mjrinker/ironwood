@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExerciseEditor } from '../components/ExerciseEditor';
 import { IntakeEditor } from '../components/IntakeEditor';
-import { NumInput, toast } from '../components/ui';
+import { DurationInput, toast } from '../components/ui';
 import { db } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { completedOnly } from '../lib/ops';
@@ -82,12 +82,10 @@ export function EditWorkout() {
             style={{ border: 0, background: 'none', color: 'var(--accent-text)', fontSize: 15, textAlign: 'right' }}
           />
         </label>
-        <label className="list-row">
-          <div className="grow t">Duration (min)</div>
-          <div style={{ width: 80 }}>
-            <NumInput value={minutes} onChange={setMinutes} decimals={false} />
-          </div>
-        </label>
+        <div className="list-row">
+          <div className="grow t">Duration</div>
+          <DurationInput minutes={minutes} onChange={setMinutes} />
+        </div>
       </div>
       <textarea className="notes-input" style={{ marginTop: 8 }} rows={2} placeholder="Description" value={notes} onChange={(e) => setNotes(e.target.value)} />
       <ExerciseEditor exercises={exercises} update={setExercises} mode="edit" history={history} exMap={exMap} before={w.start} />

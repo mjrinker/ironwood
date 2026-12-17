@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { IntakeEditor } from '../components/IntakeEditor';
-import { Nav, NumInput, toast, Toggle } from '../components/ui';
+import { DurationInput, Nav, toast, Toggle } from '../components/ui';
 import { db, isUuid, uid } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { syncWorkoutToHealth } from '../lib/health';
@@ -130,12 +130,10 @@ export function SaveWorkout() {
             style={{ border: 0, background: 'none', color: 'var(--accent-text)', fontSize: 15, textAlign: 'right' }}
           />
         </label>
-        <label className="list-row">
-          <div className="grow t">Duration (min)</div>
-          <div style={{ width: 80 }}>
-            <NumInput value={minutes} onChange={setMinutes} decimals={false} placeholder="0" />
-          </div>
-        </label>
+        <div className="list-row">
+          <div className="grow t">Duration</div>
+          <DurationInput minutes={minutes} onChange={setMinutes} />
+        </div>
         {routine && (
           <div className="list-row">
             <div className="grow">
