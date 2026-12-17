@@ -2,6 +2,7 @@
 // in sync.ts). Left out on purpose, as they belong to the device: timer sound, keep screen
 // awake, and the gym you're at (gymId). The display name syncs separately.
 import type { Settings } from '../store/settings';
+import { readBottles } from './intake.ts';
 
 export const SYNCED_PREFS = [
   'weightUnit',
@@ -19,6 +20,7 @@ export const SYNCED_PREFS = [
   'weekStartsMonday',
   'showRpe',
   'askIntake',
+  'waterBottles',
   'increments',
   'healthEnabled',
   'healthAutoRun',
@@ -75,6 +77,8 @@ export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
   if (text(p.healthWorkoutShortcut)) out.healthWorkoutShortcut = p.healthWorkoutShortcut;
   if (text(p.healthMeasureShortcut)) out.healthMeasureShortcut = p.healthMeasureShortcut;
   if (p.bodyweightKg === null || (typeof p.bodyweightKg === 'number' && p.bodyweightKg > 0 && p.bodyweightKg < 1000)) out.bodyweightKg = p.bodyweightKg;
+  const bottles = readBottles(p.waterBottles);
+  if (bottles !== undefined) out.waterBottles = bottles;
   return out;
 }
 

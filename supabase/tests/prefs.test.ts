@@ -5,6 +5,7 @@ import { missingPrefs, pickPrefs, readPrefs, SYNCED_PREFS } from '../../src/lib/
 const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 
 const good = {
+  waterBottles: [{ ml: 532.3, name: 'Yeti' }, { ml: 236.6 }],
   weightUnit: 'lbs', bodyWeightUnit: 'st', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
   defaultRest: 120, warmupRest: 0, askEffort: false, weekStartsMonday: false, showRpe: true, askIntake: false,
   increments: { lbs: { dumbbell: 2.5, plate: 2.5 }, kg: { barbell: 1 } },
@@ -49,3 +50,14 @@ const unreached = Object.keys(OVERRIDES).filter((c) => !reached.has(c));
 ok(zones.length > 300 && unreached.length <= 3, `${zones.length} zones; override countries without a zone the runtime lists: ${unreached.join(', ') || 'none'}`);
 ok(Object.values(OVERRIDES).every((o) => Object.keys(o).length > 0 && Object.entries(o).every(([k, v]) => (GLOBAL as unknown as Record<string, string>)[k] !== v)), 'overrides only list what differs from the global default');
 ok(readPrefs({ bodyWeightUnit: 'st' }).bodyWeightUnit === 'st' && readPrefs({ bodyWeightUnit: 'stone' }).bodyWeightUnit === undefined, 'body weight unit syncs (kg, lbs or st)');
+
+// Water bottles
+{
+  const { DEFAULT_BOTTLES, bottlesFor, readBottles, ML_PER_FLOZ } = await import('../../src/lib/intake.ts');
+  ok(JSON.stringify(readPrefs(good).waterBottles) === JSON.stringify([{ ml: 532.3, name: 'Yeti' }, { ml: 236.6 }]), 'water bottles sync');
+  ok(readPrefs({ waterBottles: null }).waterBottles === null, 'null (the defaults) syncs');
+  ok(readPrefs({ waterBottles: [{ ml: -5 }] }).waterBottles === undefined && readPrefs({ waterBottles: [{ ml: 9999 }] }).waterBottles === undefined && readPrefs({ waterBottles: 'x' }).waterBottles === undefined, 'bad bottles ignored');
+  ok(readBottles([{ ml: 500, name: '  ' }])![0].name === undefined, 'blank name dropped');
+  ok(bottlesFor(null, 'floz').map((b) => Math.round(b.ml / ML_PER_FLOZ)).join() === '8,24' && bottlesFor(null, 'ml').map((b) => b.ml).join() === '250,750', 'defaults: 8 and 24 fl oz; 250 and 750 mL');
+  ok(bottlesFor([], 'ml').length === 0 && DEFAULT_BOTTLES.ml.length === 2, 'an emptied list stays empty');
+}

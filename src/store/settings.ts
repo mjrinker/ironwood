@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { WaterBottle } from '../lib/intake';
 import type { Increments } from '../lib/loads';
 import { deviceUnitDefaults, type BodyWeightUnit } from '../lib/region';
 export type { BodyWeightUnit };
@@ -20,6 +21,8 @@ export interface Settings {
   lengthUnit: LengthUnit;
   /** For water. */
   volumeUnit: VolumeUnit;
+  /** Water bottle presets (mL); null means the defaults for the volume unit. */
+  waterBottles: WaterBottle[] | null;
   theme: Theme;
   /** Accent color as #rrggbb; '' is the default wood. */
   accent: string;
@@ -69,6 +72,7 @@ export const useSettings = create<Settings>()(
       weekStartsMonday: true,
       showRpe: false,
       askIntake: true,
+      waterBottles: null,
       healthEnabled: false,
       healthWorkoutShortcut: 'Ironwood Workout',
       healthMeasureShortcut: 'Ironwood Measurement',

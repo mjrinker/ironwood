@@ -136,11 +136,41 @@ export function fmtWater(ml: number, unit: VolumeUnit) {
   if (unit === 'floz') return `${Math.round(ml / ML_PER_FLOZ)} fl oz`;
   return ml >= 1000 ? `${Math.round(ml / 100) / 10} L` : `${Math.round(ml)} mL`;
 }
-/** Quick-add amounts, in mL. */
-export const WATER_STEPS: Record<VolumeUnit, number[]> = {
-  ml: [250, 500, 1000],
-  floz: [8, 16, 32].map((oz) => oz * ML_PER_FLOZ),
+/** A water bottle (or glass) you tap to add its size to the total. */
+export interface WaterBottle {
+  ml: number;
+  name?: string;
+}
+
+export const MAX_BOTTLES = 12;
+export const MAX_BOTTLE_ML = 5000;
+
+/**
+ * Sizes people actually pour where each unit is used, not conversions:
+ * a cup and a big sports bottle in the US (8 and 24 fl oz); a glass and a 750 mL bottle elsewhere.
+ */
+export const DEFAULT_BOTTLES: Record<VolumeUnit, WaterBottle[]> = {
+  floz: [{ ml: 8 * ML_PER_FLOZ }, { ml: 24 * ML_PER_FLOZ }],
+  ml: [{ ml: 250 }, { ml: 750 }],
 };
+
+/** Your bottles, or the defaults for your unit until you change them. */
+export const bottlesFor = (saved: WaterBottle[] | null | undefined, unit: VolumeUnit) => saved ?? DEFAULT_BOTTLES[unit];
+
+/** Bottles from synced prefs that look right; undefined when the value is unusable. */
+export function readBottles(v: unknown): WaterBottle[] | null | undefined {
+  if (v === null) return null;
+  if (!Array.isArray(v) || v.length > MAX_BOTTLES) return undefined;
+  const out: WaterBottle[] = [];
+  for (const b of v) {
+    if (!b || typeof b !== 'object') return undefined;
+    const { ml, name } = b as Record<string, unknown>;
+    if (typeof ml !== 'number' || !(ml > 0) || ml > MAX_BOTTLE_ML) return undefined;
+    if (name != null && (typeof name !== 'string' || name.length > 40)) return undefined;
+    out.push(typeof name === 'string' && name.trim() ? { ml, name: name.trim() } : { ml });
+  }
+  return out;
+}
 
 const round = (n: number) => Math.round(n * 10) / 10;
 

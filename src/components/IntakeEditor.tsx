@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { db } from '../db';
 import {
   KIND,
@@ -8,7 +8,13 @@ import {
   NUTRIENTS,
   NUTRIENT_GROUPS,
   TIMINGS,
-  WATER_STEPS,
+  DEFAULT_BOTTLES,
+  ML_PER_FLOZ,
+  MAX_BOTTLES,
+  MAX_BOTTLE_ML,
+  bottlesFor,
+  type VolumeUnit,
+  type WaterBottle,
   fmtNutrients,
   fmtWater,
   fromDisplayVolume,
@@ -35,14 +41,24 @@ const trim1 = (n: number) => Math.round(n * 10) / 10;
 /** Supplements and water for one workout: used when saving a workout and when editing one. */
 export function IntakeEditor({ value, onChange, before }: { value: Intake; onChange: (i: Intake) => void; before?: number }) {
   const unit = useSettings((s) => s.volumeUnit);
+  const savedBottles = useSettings((s) => s.waterBottles);
+  const [tally, setTally] = useState<Record<number, number>>({});
+  const [editBottles, setEditBottles] = useState(false);
   const history = useLiveQuery(() => db.workouts.filter((w) => !!w.intake?.items.length).toArray(), []);
   const products = useMemo(() => pastProducts((history ?? []).filter((w) => before == null || w.start < before)), [history, before]);
   const last = useMemo(() => lastIntake(history ?? [], before), [history, before]);
   const [editing, setEditing] = useState<{ index: number | null; timing: IntakeTiming } | null>(null);
 
   const water = value.waterMl ?? 0;
-  const setWater = (ml: number | undefined) => onChange({ ...value, waterMl: ml && ml > 0 ? Math.min(ml, 20_000) : undefined });
-  const steps = WATER_STEPS[unit];
+  // Taps can land faster than the parent re-renders: count from the latest total, not this render's.
+  const waterNow = useRef(water);
+  waterNow.current = water;
+  const setWater = (ml: number | undefined) => {
+    const next = ml && ml > 0 ? Math.min(ml, 20_000) : undefined;
+    waterNow.current = next ?? 0;
+    onChange({ ...value, waterMl: next });
+  };
+  const bottles = bottlesFor(savedBottles, unit);
   const all = totals(value);
 
   return (
@@ -66,18 +82,36 @@ export function IntakeEditor({ value, onChange, before }: { value: Intake; onCha
           </span>
         </label>
       </div>
-      <div className="chips">
-        {steps.map((ml) => (
-          <button key={ml} className="chip" onClick={() => setWater(water + ml)}>
-            + {fmtWater(ml, unit)}
+      <div className="chips wrap bottle-chips">
+        {bottles.map((b, i) => (
+          <button
+            key={i}
+            className="chip bottle-chip"
+            onClick={() => {
+              setWater(waterNow.current + b.ml);
+              setTally((t) => ({ ...t, [i]: (t[i] ?? 0) + 1 }));
+            }}
+          >
+            <Icon name="plus" size={14} stroke={2.4} /> {bottleLabel(b, unit)}
+            {!!tally[i] && <span className="bottle-count">×{tally[i]}</span>}
           </button>
         ))}
+        <button className="chip" onClick={() => setEditBottles(true)} aria-label="Edit water bottles">
+          <Icon name="edit" size={15} />
+        </button>
         {water > 0 && (
-          <button className="chip" onClick={() => setWater(undefined)}>
+          <button
+            className="chip"
+            onClick={() => {
+              setWater(undefined);
+              setTally({});
+            }}
+          >
             Clear
           </button>
         )}
       </div>
+      {editBottles && <BottleSheet unit={unit} onClose={() => setEditBottles(false)} />}
 
       {!value.items.length && last && (
         <div className="pad" style={{ margin: '6px 0 2px' }}>
@@ -373,6 +407,72 @@ function ItemSheet({
             Remove
           </button>
         )}
+      </div>
+    </Sheet>
+  );
+}
+
+const trimOz = (ml: number) => Math.round((ml / ML_PER_FLOZ) * 10) / 10;
+
+/** "24 fl oz", "750 mL", or "Hydro Flask · 32 fl oz". */
+export function bottleLabel(b: WaterBottle, unit: VolumeUnit) {
+  const size = unit === 'floz' ? `${trimOz(b.ml)} fl oz` : fmtWater(b.ml, unit);
+  return b.name ? `${b.name} · ${size}` : size;
+}
+
+/** Add, rename, resize or remove your water bottles. They sync with your settings. */
+function BottleSheet({ unit, onClose }: { unit: VolumeUnit; onClose: () => void }) {
+  const saved = useSettings((s) => s.waterBottles);
+  const set = useSettings((s) => s.set);
+  const list = bottlesFor(saved, unit);
+  const save = (next: WaterBottle[]) => set({ waterBottles: next });
+  const patch = (i: number, p: Partial<WaterBottle>) => save(list.map((b, j) => (j === i ? { ...b, ...p } : b)));
+  const u = unit === 'floz' ? 'fl oz' : 'mL';
+  return (
+    <Sheet open onClose={onClose} title="Water Bottles">
+      <p className="pad muted" style={{ fontSize: 13, margin: '0 0 10px' }}>
+        Tap a bottle as many times as you drank it to add it to your water.
+      </p>
+      <div className="list">
+        {list.map((b, i) => (
+          <div className="list-row bottle-row" key={i}>
+            <input
+              className="bottle-name"
+              value={b.name ?? ''}
+              maxLength={40}
+              placeholder="Name (optional)"
+              onChange={(e) => patch(i, { name: e.target.value || undefined })}
+            />
+            <div style={{ width: 70 }}>
+              <NumInput
+                value={unit === 'floz' ? trimOz(b.ml) : Math.round(b.ml)}
+                decimals={unit === 'floz'}
+                onChange={(v) => v != null && v > 0 && patch(i, { ml: Math.min(MAX_BOTTLE_ML, fromDisplayVolume(v, unit)) })}
+              />
+            </div>
+            <span className="muted" style={{ fontSize: 14, minWidth: 34 }}>
+              {u}
+            </span>
+            <button className="nav-btn" aria-label={`Remove ${bottleLabel(b, unit)}`} onClick={() => save(list.filter((_, j) => j !== i))}>
+              <Icon name="x" size={18} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="pad" style={{ paddingTop: 12 }}>
+        {list.length < MAX_BOTTLES && (
+          <button className="btn secondary" onClick={() => save([...list, { ml: list[list.length - 1]?.ml ?? DEFAULT_BOTTLES[unit][0].ml }])}>
+            <Icon name="plus" size={18} /> Add Bottle
+          </button>
+        )}
+        {saved && (
+          <button className="btn secondary" style={{ marginTop: 10 }} onClick={() => set({ waterBottles: null })}>
+            Reset to {DEFAULT_BOTTLES[unit].map((b) => bottleLabel(b, unit)).join(' and ')}
+          </button>
+        )}
+        <button className="btn primary" style={{ marginTop: 10 }} onClick={onClose}>
+          Done
+        </button>
       </div>
     </Sheet>
   );

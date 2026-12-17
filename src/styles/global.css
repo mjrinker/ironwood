@@ -2879,3 +2879,33 @@ textarea.field.mono {
   color: var(--text);
   width: 60%;
 }
+
+/* Water bottle presets */
+.bottle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bottle-count {
+  margin-left: 2px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bottle-row {
+  gap: 8px;
+}
+.bottle-name {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+}
