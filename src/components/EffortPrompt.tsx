@@ -18,6 +18,17 @@ export function effortColor(n: number) {
   return `hsl(${Math.round(hue)} 72% 46%)`;
 }
 
+/** The 1–10 rating logged for a set, as a small colored badge. Nothing when none was logged. */
+export function EffortBadge({ rpe, className = '' }: { rpe?: number; className?: string }) {
+  if (rpe == null || !Number.isFinite(rpe)) return null;
+  const n = Math.round(rpe * 2) / 2;
+  return (
+    <span className={'set-effort ' + className} style={{ background: effortColor(Math.min(10, Math.max(1, n))) }} title={`Difficulty ${n}/10`} aria-label={`Difficulty ${n} of 10`}>
+      {n}
+    </span>
+  );
+}
+
 const WORDS: Record<number, string> = { 1: 'Very easy', 3: 'Easy', 5: 'Moderate', 7: 'Hard', 9: 'Very hard', 10: 'Max effort' };
 
 export function EffortPrompt() {

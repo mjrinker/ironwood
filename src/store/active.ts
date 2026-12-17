@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { uid } from '../db';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
+import { ACTIVE_KEY, idbSet, readLocal, restoreNewer } from '../lib/activeBackup';
+import { db, uid } from '../db';
 import type { WorkoutExercise } from '../types';
 
 export interface ActiveWorkout {
@@ -50,6 +51,21 @@ export function defaultWorkoutName(ts = Date.now()) {
   return 'Night Workout';
 }
 
+/** localStorage, with each write copied to IndexedDB and stamped so the newer copy wins on launch. */
+const storage: PersistStorage<ActiveState> = {
+  getItem: (name) => readLocal(name) as StorageValue<ActiveState> | null,
+  setItem: (name, value) => {
+    const json = JSON.stringify({ ...value, savedAt: Date.now() });
+    try {
+      localStorage.setItem(name, json);
+    } catch {
+      /* full or blocked: the IndexedDB copy still lands */
+    }
+    void idbSet(name, json).catch(() => {});
+  },
+  removeItem: (name) => localStorage.removeItem(name),
+};
+
 export const useActive = create<ActiveState>()(
   persist(
     (set, get) => ({
@@ -91,6 +107,19 @@ export const useActive = create<ActiveState>()(
       },
       stopRest: () => set({ rest: null }),
     }),
-    { name: 'ironwood-active' },
+    { name: ACTIVE_KEY, storage },
   ),
 );
+
+/**
+ * On launch: take the IndexedDB copy if it's newer, drop a workout that was already saved
+ * (its finish may not have reached storage), and let a rest timer that ran out while the app was closed go.
+ */
+export async function recoverActive() {
+  if (await restoreNewer(ACTIVE_KEY)) await useActive.persist.rehydrate();
+  const { workout, rest } = useActive.getState();
+  if (workout) {
+    if (await db.workouts.get(workout.id).catch(() => undefined)) useActive.getState().discard();
+  }
+  if (rest && rest.endsAt < Date.now() - 5000) useActive.setState({ rest: null, effort: null });
+}

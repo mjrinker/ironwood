@@ -10,6 +10,7 @@ import { unlockAudio } from '../lib/device';
 import { isRelative, loadLabel, loadSentence, myoSentence, suggestedWeights } from '../lib/loads';
 import { useSettings } from '../store/settings';
 import type { Exercise, LoadRule, MyoRule, SetType, Workout, WorkoutExercise, WSet } from '../types';
+import { EffortBadge } from './EffortPrompt';
 import { ExercisePicker } from './ExercisePicker';
 import { LoadPicker, MyoInputs, MyoPicker, RangePicker } from './SetRules';
 import { isWorking, normalRange } from '../lib/progression';
@@ -573,6 +574,7 @@ function SetTable({
             <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
               <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
                 {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
+                {s.done && showCheck && <EffortBadge rpe={s.rpe} className="corner" />}
               </button>
               <button
                 className={'set-prev' + (p ? ' has' : '')}

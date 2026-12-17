@@ -9,6 +9,7 @@ import { db } from '../db';
 import { fmtDateTime, fmtDuration, fmtVolume } from '../lib/format';
 import { syncWorkoutToHealth } from '../lib/health';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
+import { EffortBadge } from '../components/EffortPrompt';
 import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
 import { startWorkout } from '../lib/start';
 import { RECORD_LABEL, workingSetNumber, workoutRecords, workoutSetCount, workoutVolume } from '../lib/stats';
@@ -203,7 +204,10 @@ export function WorkoutDetail() {
                     <span className={'set-num ' + s.type} style={{ justifyContent: 'flex-start', height: 'auto' }}>
                       {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
                     </span>
-                    <span className="tnum">{ex ? fmtSet(s, ex.type, settings) : ''}</span>
+                    <span className="tnum">
+                      {ex ? fmtSet(s, ex.type, settings) : ''}
+                      <EffortBadge rpe={s.rpe} className="inline" />
+                    </span>
                     <span>
                       {pr.length > 0 && (
                         <span className="pr-badge" title={pr.map((p) => RECORD_LABEL[p.key]).join(', ')}>

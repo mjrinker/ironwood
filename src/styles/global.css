@@ -776,6 +776,33 @@ textarea.field {
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+.set-num {
+  position: relative;
+}
+/* Logged difficulty (1–10) on a set. */
+.set-effort {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.set-effort.corner {
+  position: absolute;
+  top: -3px;
+  right: -7px;
+  pointer-events: none;
+}
+.set-effort.inline {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
 .set-num.warmup {
   color: var(--amber);
 }

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MiniWorkoutBar, RestBar, RestWatcher, TabBar } from './components/Chrome';
 import { GlobalUI } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -64,6 +64,12 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+
+  // Reopening the app mid-workout goes straight back to it.
+  const nav = useNavigate();
+  useEffect(() => {
+    if (useActive.getState().workout && window.location.pathname === '/') nav('/log', { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
