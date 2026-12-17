@@ -30,6 +30,8 @@ const HABITS = [
   { id: 'SGFiaXQ6MQ==', title: 'Exercise', type: 'duration', standard: 1800 },
   { id: 'SGFiaXQ6Mg==', title: 'Movement', type: 'duration' },
   { id: 'SGFiaXQ6Mw==', title: 'Read', type: 'binary' },
+  { id: 'SGFiaXQ6NA==', title: 'Water', type: 'quantity', unit: 'oz' },
+  { id: 'SGFiaXQ6NQ==', title: 'Protein', type: 'quantity', unit: 'g' },
 ];
 const entries = new Map();
 const ek = (key, habitId, date) => `${key}|${habitId}|${date}`;
@@ -41,7 +43,7 @@ const fakeFetch = async (_url, init) => {
   const { query, variables: v } = JSON.parse(init.body);
   const reply = (data) => new Response(JSON.stringify(data), { status: 200 });
   if (refuse || !key.startsWith('nk_')) return reply({ errors: [{ message: 'Unauthorized' }] });
-  if (query.includes('habits(')) return reply({ data: { habits: HABITS, settings: { resetTime: '03:00' } } });
+  if (query.includes('habits(')) return reply({ data: { habits: HABITS.filter((h) => !v?.type || h.type === v.type), settings: { resetTime: '03:00' } } });
   if (query.includes('entry(')) {
     const val = entries.get(ek(key, v.habitId, v.date));
     return reply({ data: { entry: val == null ? null : { date: v.date, value: val } } });
@@ -92,7 +94,7 @@ r = await call('tok-a', 'connect', { key: 'nk_a', habitId: EX, habitTitle: 'igno
 ok(r.status === 200 && r.body.status.habitTitle === 'Exercise' && r.body.status.resetTime === '03:00' && r.body.status.timeZone === 'America/Denver', 'connected; title and reset time come from North');
 ok(!JSON.stringify(r.body).includes('nk_a'), 'the key is never sent back');
 r = await call('tok-a', 'habits');
-ok(r.status === 200 && r.body.habits.length === 3, 'another device can list habits with the saved key');
+ok(r.status === 200 && r.body.habits.length === 2, 'another device can list habits with the saved key (duration ones)');
 
 // ---- adding time
 entries.set(ek('nk_a', EX, '2026-12-10'), 600); // logged by hand in North
@@ -165,6 +167,53 @@ await syncAccount(A, rpc, { fetch: fakeFetch });
 ok(val('2026-12-27', 'nk_a', HABITS[1].id) === 600 && val('2026-12-26', 'nk_a', HABITS[1].id) === 0, 'the new habit gets workouts from its own start');
 ok(val('2026-12-27') === 600 && val('2026-12-10') === 600 + 3600 + 2700, 'the old habit keeps what it had');
 
+// ---- water and protein to quantity habits
+const WATER = HABITS[3].id, PROTEIN = HABITS[4].id;
+r = await call('tok-a', 'habits', { type: 'quantity' });
+ok(r.status === 200 && r.body.habits.map((h) => h.title).join() === 'Water,Protein', 'quantity habits listed for water and macros');
+ok((await call('tok-a', 'metric', { metric: 'water', habitId: EX, unit: 'floz', since: 0 })).status === 400, "a duration habit can't take water");
+ok((await call('tok-a', 'metric', { metric: 'water', habitId: WATER, unit: 'kg', since: 0 })).status === 400 && (await call('tok-a', 'metric', { metric: 'sodium', habitId: WATER, unit: 'g', since: 0 })).status === 400, 'unknown unit or metric refused');
+const mSince = Date.parse('2026-12-29T00:00:00Z');
+r = await call('tok-a', 'metric', { metric: 'water', habitId: WATER, unit: 'floz', since: mSince });
+ok(r.status === 200 && r.body.status.metrics.water.habitTitle === 'Water' && r.body.status.metrics.water.unit === 'floz' && !('sent' in r.body.status.metrics.water), 'water linked (status leaves out the bookkeeping)');
+r = await call('tok-a', 'metric', { metric: 'protein', habitId: PROTEIN, unit: 'g', since: mSince });
+const shake = { water_ml: 709.764, items: [{ timing: 'after', kind: 'protein', brand: 'X', product: 'Whey', serving: '1 scoop', servings: 1.5, per: { protein_g: 24, calories_kcal: 120 } }] };
+const m1 = await workout(A, '2026-12-29T18:00:00Z', 30);
+const m2 = await workout(A, '2026-12-29T23:00:00Z', 20);
+const old = await workout(A, '2026-12-28T18:00:00Z', 30);
+await db.query(`update public.workouts set intake = $2 where id = $1`, [m1, shake]);
+await db.query(`update public.workouts set intake = $2 where id = $1`, [m2, { water_ml: 236.588, items: [] }]);
+await db.query(`update public.workouts set intake = $2 where id = $1`, [old, shake]);
+entries.set(ek('nk_a', WATER, '2026-12-29'), 16); // logged in North by hand
+s = await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(!s.status.lastError, 'synced with metrics');
+ok(val('2026-12-29', 'nk_a', WATER) === 16 + 24 + 8, `water: two workouts on top of hand-logged (${val('2026-12-29', 'nk_a', WATER)})`);
+ok(val('2026-12-29', 'nk_a', PROTEIN) === 36, 'protein: 1.5 × 24 g');
+ok(val('2026-12-28', 'nk_a', WATER) === 0, "older than the metric's start: left alone");
+ok(val('2026-12-29', 'nk_a', HABITS[1].id) === 3000, 'workout time still goes to the duration habit');
+calls = northCalls;
+await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(northCalls === calls, 'nothing changed: North not called');
+await db.query(`update public.workouts set intake = $2 where id = $1`, [m1, { water_ml: 354.882, items: [] }]);
+await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(val('2026-12-29', 'nk_a', WATER) === 16 + 12 + 8 && val('2026-12-29', 'nk_a', PROTEIN) === 0 && !entries.has(ek('nk_a', PROTEIN, '2026-12-29')), 'editing the intake moves the difference; removed protein comes off');
+await db.query(`update public.workouts set deleted_at = now() where id = $1`, [m2]);
+await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(val('2026-12-29', 'nk_a', WATER) === 16 + 12, 'a deleted workout takes its water back off');
+r = await call('tok-a', 'metric', { metric: 'water', habitId: WATER, unit: 'floz', since: Date.parse('2027-01-05T00:00:00Z') });
+calls = northCalls;
+await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(northCalls === calls && r.body.status.metrics.water.since === mSince, 'choosing the same habit and unit again keeps the bookkeeping and earlier start');
+r = await call('tok-a', 'metric', { metric: 'water', habitId: WATER, unit: 'ml', since: Date.parse('2026-12-29T00:00:00Z') });
+ok(r.body.status.metrics.water.unit === 'ml', 'another unit starts fresh');
+await syncAccount(A, rpc, { fetch: fakeFetch });
+ok(val('2026-12-29', 'nk_a', WATER) === 28 + 355, 'and counts in the new unit');
+r = await call('tok-a', 'metric', { metric: 'protein', habitId: null });
+ok(r.status === 200 && !r.body.status.metrics.protein && r.body.status.metrics.water, 'protein stopped, water kept');
+r = await call('tok-a', 'connect', { habitId: EX, since: Date.parse('2026-12-29T00:00:00Z'), timeZone: 'America/Denver' });
+ok(!!r.body.status.metrics.water, 'choosing another workout habit keeps the metrics');
+await call('tok-a', 'connect', { habitId: HABITS[1].id, since: Date.parse('2026-12-29T00:00:00Z'), timeZone: 'America/Denver' });
+
 // ---- a device that was connected before signing in hands over its connection
 const bw = (await db.query(`select id from public.workouts where user_id = $1`, [B])).rows[0].id;
 entries.set(ek('nk_b', EX, '2026-12-10'), 5400); // sent by B's device while signed out
@@ -173,6 +222,14 @@ ok(r.status === 200 && r.body.status.habitTitle === 'Exercise', 'handed over');
 await syncAccount(B, rpc, { fetch: fakeFetch });
 ok(val('2026-12-10', 'nk_b') === 5400, "its bookkeeping came along: the workout isn't added again");
 ok(val('2026-12-10') === 600 + 3600 + 2700, "and B never touches A's North");
+await db.query(`update public.workouts set intake = $2 where id = $1`, [bw, { water_ml: 709.764, items: [] }]);
+entries.set(ek('nk_b', WATER, '2026-12-10'), 24); // sent by B's device while signed out
+r = await call('tok-b', 'metric', { metric: 'water', habitId: WATER, unit: 'floz', since, merge: true, sent: { [bw]: { '2026-12-10': 24 } } });
+ok(r.status === 200 && r.body.status.metrics.water.unit === 'floz', 'a device hands over its water link too');
+await syncAccount(B, rpc, { fetch: fakeFetch });
+ok(val('2026-12-10', 'nk_b', WATER) === 24, "with its bookkeeping: the water isn't added again");
+r = await call('tok-b', 'metric', { metric: 'water', habitId: WATER, unit: 'ml', since, merge: true, sent: {} });
+ok(r.body.status.metrics.water.unit === 'floz', 'a second device handing over a different unit: the account link wins');
 r = await call('tok-b', 'connect', { key: 'nk_b', habitId: HABITS[1].id, since, timeZone: 'America/Denver', merge: true, sent: {} });
 ok(r.body.status.habitTitle === 'Exercise', 'a second device handing over a different habit: the account link wins');
 

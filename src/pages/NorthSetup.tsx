@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Nav, Seg, confirmDanger, toast } from '../components/ui';
+import { Nav, Seg, Sheet, confirmDanger, toast } from '../components/ui';
 import { fmtDuration, fmtRelative } from '../lib/format';
-import { connectNorth, disconnectNorth, isArchived, northHabits, refreshAccount, syncNorth, useNorth, useNorthView, type NorthHabit } from '../lib/north';
+import { connectMetric, connectNorth, disconnectNorth, isArchived, northHabits, refreshAccount, syncNorth, useNorth, useNorthView, type NorthHabit } from '../lib/north';
+import { guessUnit, NORTH_METRIC, NORTH_METRICS, unitOf, type NorthMetric } from '../lib/northPlan';
+import { useSettings } from '../store/settings';
 import { cloudEnabled } from '../lib/sync';
 
 type From = 'now' | 'today' | 'week' | 'month';
@@ -39,6 +41,7 @@ export function NorthSetup() {
   const [from, setFrom] = useState<From>('now');
   // A new key typed here, or the one already saved (this device's, or the account's on the server).
   const [newKey, setNewKey] = useState('');
+  const [metricSheet, setMetricSheet] = useState<NorthMetric | null>(null);
 
   useEffect(() => {
     if (v.mode === 'account') refreshAccount().catch((e) => setError(message(e)));
@@ -157,6 +160,25 @@ export function NorthSetup() {
               <span className="val">{new Date(v.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
             </div>
           </div>
+          <div className="group-label">Water & Macros</div>
+          <div className="list">
+            {NORTH_METRICS.map((m) => {
+              const link = v.metrics[m.key];
+              return (
+                <button key={m.key} className="list-row" onClick={() => setMetricSheet(m.key)}>
+                  <div className="grow">
+                    <div className="t">{m.label}</div>
+                    {link && <div className="s">In {unitOf(m.key, link.unit)?.label ?? link.unit}</div>}
+                  </div>
+                  <span className="val">{link ? link.habitTitle : 'Off'}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="tip" style={{ marginTop: 8 }}>
+            From the water and supplements you log with each workout, added to a <b>quantity habit</b> on the workout's day. Editing or deleting a workout updates North, and amounts you log in North yourself are kept.
+          </div>
+          {metricSheet && <MetricSheet metric={metricSheet} onClose={() => setMetricSheet(null)} />}
           {(error || v.lastError) && <div className="tip" style={red}>{error || v.lastError}</div>}
           <div className="pad" style={{ marginTop: 14 }}>
             <button
@@ -235,5 +257,105 @@ export function NorthSetup() {
         </>
       )}
     </div>
+  );
+}
+
+/** Choose the quantity habit (and the unit it counts in) for water, calories, protein, carbs or fat. */
+function MetricSheet({ metric, onClose }: { metric: NorthMetric; onClose: () => void }) {
+  const info = NORTH_METRIC[metric];
+  const v = useNorthView();
+  const volume = useSettings((x) => x.volumeUnit);
+  const link = v.metrics[metric];
+  const [habits, setHabits] = useState<NorthHabit[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [habitId, setHabitId] = useState(link?.habitId ?? '');
+  const [unit, setUnit] = useState(link?.unit ?? guessUnit(metric, '', volume));
+  const [from, setFrom] = useState<From>('now');
+
+  useEffect(() => {
+    northHabits(v.mode === 'device' ? useNorth.getState().key : undefined, 'quantity').then(
+      (r) => setHabits(r.habits),
+      (e) => setError(message(e)),
+    );
+  }, [v.mode]);
+
+  const choose = (h: NorthHabit) => {
+    setHabitId(h.id);
+    if (h.id !== link?.habitId) setUnit(guessUnit(metric, h.unit, volume));
+  };
+  const habit = habits?.find((h) => h.id === habitId);
+  const same = !!link && link.habitId === habitId && link.unit === unit;
+  const run = async (fn: () => Promise<void>, done: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      await fn();
+      toast(done);
+      onClose();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet open onClose={onClose} title={`${info.label} to North`}>
+      <div className="group-label">Quantity Habit</div>
+      {!habits && !error && <div className="tip">Loading habits…</div>}
+      {habits && !habits.length && (
+        <div className="tip">You don't have any quantity habits in North. Make one there (for example “{info.label}”, type Quantity, unit “{info.units[0].label}”), then come back.</div>
+      )}
+      {!!habits?.length && (
+        <div className="list">
+          {habits.map((h) => (
+            <button key={h.id} className="list-row" onClick={() => choose(h)}>
+              <span className={'radio' + (h.id === habitId ? ' on' : '')} />
+              <div className="grow">
+                <div className="t">{h.title}</div>
+                <div className="s">{[h.unit, isArchived(h) ? h.status : ''].filter(Boolean).join(' · ') || 'No unit'}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {habit && info.units.length > 1 && (
+        <>
+          <div className="group-label">Count In</div>
+          <div className="chips wrap pad">
+            {info.units.map((u) => (
+              <button key={u.key} className={'chip' + (u.key === unit ? ' on' : '')} onClick={() => setUnit(u.key)}>
+                {u.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {habit && !same && (
+        <>
+          <div className="group-label">Count Workouts From</div>
+          <div className="pad">
+            <Seg value={from} options={FROM} onChange={setFrom} />
+          </div>
+          {from !== 'now' && <div className="tip" style={{ marginTop: 10 }}>Earlier workouts are added too. Skip this if you already logged them in North, or they'll count twice.</div>}
+        </>
+      )}
+      {error && <div className="tip" style={red}>{error}</div>}
+      <div className="pad" style={{ paddingTop: 14 }}>
+        <button
+          className="btn primary"
+          disabled={!habit || busy || same}
+          onClick={() => run(() => connectMetric(metric, habit!, unit, sinceOf(from)), `${info.label} goes to ${habit!.title}`)}
+        >
+          {same ? `Sending to ${habit?.title ?? link?.habitTitle}` : 'Save'}
+        </button>
+        {link && (
+          <button className="btn danger" style={{ marginTop: 10 }} disabled={busy} onClick={() => run(() => connectMetric(metric, null, unit, 0), `${info.label} no longer sent`)}>
+            Stop Sending {info.label}
+          </button>
+        )}
+      </div>
+    </Sheet>
   );
 }

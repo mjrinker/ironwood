@@ -8,7 +8,7 @@ import { liveQuery } from 'dexie';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { db } from '../db';
-import { planNorth, type SentMap } from './northPlan';
+import { nextValue, planMetric, planNorth, unitOf, type MetricLink, type NorthMetric, type SentMap } from './northPlan';
 import { supabase } from './supabase';
 import { useSync } from './sync';
 
@@ -32,6 +32,8 @@ export interface NorthStatus {
   lastSync: number | null;
   lastError: string;
   syncing: boolean;
+  /** Water and macros, each to a quantity habit. */
+  metrics?: Partial<Record<NorthMetric, Omit<MetricLink, 'sent'>>>;
 }
 
 interface NorthState {
@@ -43,6 +45,8 @@ interface NorthState {
   since: number;
   resetTime: string;
   sent: SentMap;
+  /** Water and macros, each to a quantity habit (this device's connection). */
+  metrics: Partial<Record<NorthMetric, MetricLink>>;
   lastSync: number;
   lastError: string;
   // ---- the account's connection (signed in): the last status seen, and for whom
@@ -60,6 +64,7 @@ export const useNorth = create<NorthState>()(
       since: 0,
       resetTime: '',
       sent: {},
+      metrics: {},
       lastSync: 0,
       lastError: '',
       account: null,
@@ -96,6 +101,7 @@ export function useNorthView() {
       lastSync: st?.lastSync ?? 0,
       lastError: st?.lastError ?? '',
       syncing: n.syncing || !!st?.syncing,
+      metrics: (st?.metrics ?? {}) as Partial<Record<NorthMetric, Omit<MetricLink, 'sent'>>>,
     };
   }
   return {
@@ -107,6 +113,7 @@ export function useNorthView() {
     lastSync: n.lastSync,
     lastError: n.lastError,
     syncing: n.syncing,
+    metrics: (n.metrics ?? {}) as Partial<Record<NorthMetric, Omit<MetricLink, 'sent'>>>,
   };
 }
 
@@ -126,7 +133,7 @@ async function post<T>(headers: Record<string, string>, op: string, vars?: objec
 const withKey = <T>(key: string, op: 'habits' | 'entry' | 'set' | 'clear', vars?: object) => post<T>({ 'x-north-key': key }, op, vars);
 
 /** A call about the account's connection. */
-async function withAccount<T>(op: 'status' | 'habits' | 'connect' | 'disconnect' | 'sync', vars?: object): Promise<T> {
+async function withAccount<T>(op: 'status' | 'habits' | 'connect' | 'disconnect' | 'sync' | 'metric', vars?: object): Promise<T> {
   const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : null;
   if (!token) throw new NorthError('Sign in first', 401);
   return post<T>({ authorization: `Bearer ${token}` }, op, vars);
@@ -142,12 +149,12 @@ export async function refreshAccount() {
   if (accountId() === uid) setStatus(uid, r.status);
 }
 
-/** Duration habits (active first) and the day-rollover time: with a new key, or the account's saved one. */
-export async function northHabits(key?: string) {
+/** Duration habits (or quantity ones, for water and macros), active first, and the day-rollover time: with a new key, or the account's saved one. */
+export async function northHabits(key?: string, type: 'duration' | 'quantity' = 'duration') {
   const r = key
-    ? await withKey<{ habits: NorthHabit[]; settings: { resetTime?: string | null } | null }>(key, 'habits').then((x) => ({ habits: x.habits, resetTime: x.settings?.resetTime ?? '' }))
-    : await withAccount<{ habits: NorthHabit[]; resetTime: string }>('habits');
-  const habits = r.habits.filter((h) => h.type === 'duration').sort((a, b) => Number(isArchived(a)) - Number(isArchived(b)) || a.title.localeCompare(b.title));
+    ? await withKey<{ habits: NorthHabit[]; settings: { resetTime?: string | null } | null }>(key, 'habits', { type }).then((x) => ({ habits: x.habits, resetTime: x.settings?.resetTime ?? '' }))
+    : await withAccount<{ habits: NorthHabit[]; resetTime: string }>('habits', { type });
+  const habits = r.habits.filter((h) => h.type === type).sort((a, b) => Number(isArchived(a)) - Number(isArchived(b)) || a.title.localeCompare(b.title));
   return { habits, resetTime: r.resetTime ?? '' };
 }
 export const isArchived = (h: NorthHabit) => !!h.status && h.status !== 'active';
@@ -169,13 +176,34 @@ export async function connectNorth(habit: NorthHabit, since: number, resetTime: 
   void syncNorth();
 }
 
+/**
+ * Choose the quantity habit a metric fills (null stops it). The same habit and unit again keeps
+ * what was sent; another habit or unit starts fresh from `since`.
+ */
+export async function connectMetric(metric: NorthMetric, habit: NorthHabit | null, unit: string, since: number) {
+  const uid = accountId();
+  if (uid) {
+    const r = await withAccount<{ status: NorthStatus }>('metric', habit ? { metric, habitId: habit.id, unit, since } : { metric, habitId: null });
+    setStatus(uid, r.status);
+  } else {
+    const n = useNorth.getState();
+    const metrics = { ...n.metrics };
+    const had = metrics[metric];
+    if (!habit) delete metrics[metric];
+    else if (had && had.habitId === habit.id && had.unit === unit) metrics[metric] = { ...had, habitTitle: habit.title, since: Math.min(had.since, since) };
+    else metrics[metric] = { habitId: habit.id, habitTitle: habit.title, unit, since, sent: {} };
+    n.set({ metrics, lastError: '' });
+  }
+  void syncNorth();
+}
+
 export async function disconnectNorth() {
   const uid = accountId();
   if (uid) {
     await withAccount('disconnect');
     setStatus(uid, null);
   } else {
-    useNorth.getState().set({ key: '', habitId: '', habitTitle: '', sent: {}, since: 0, lastError: '', lastSync: 0 });
+    useNorth.getState().set({ key: '', habitId: '', habitTitle: '', sent: {}, metrics: {}, since: 0, lastError: '', lastSync: 0 });
   }
 }
 
@@ -219,7 +247,12 @@ async function syncAccount() {
         merge: true,
       });
       setStatus(uid, r.status);
-      useNorth.setState({ key: '', habitId: '', habitTitle: '', sent: {}, since: 0, lastSync: 0, lastError: '' });
+      for (const [metric, link] of Object.entries(n.metrics ?? {})) {
+        if (!link) continue;
+        const m = await withAccount<{ status: NorthStatus }>('metric', { metric, habitId: link.habitId, unit: link.unit, since: link.since, sent: link.sent, merge: true });
+        setStatus(uid, m.status);
+      }
+      useNorth.setState({ key: '', habitId: '', habitTitle: '', sent: {}, metrics: {}, since: 0, lastSync: 0, lastError: '' });
     }
     // Several calls when there's a lot to send (each call writes a limited number of days).
     for (let i = 0; i < 8; i++) {
@@ -236,38 +269,60 @@ async function syncAccount() {
   }
 }
 
-/** Change the habit's entry for one day by `delta` seconds (never below zero). */
-async function adjust(key: string, habitId: string, date: string, delta: number) {
+/** Change a habit's entry for one day by `delta` (never below zero), rounded to `decimals`. */
+async function adjust(key: string, habitId: string, date: string, delta: number, decimals = 0) {
   const { entry } = await withKey<{ entry: { value: number } | null }>(key, 'entry', { habitId, date });
-  const value = Math.max(0, Math.round((entry?.value ?? 0) + delta));
+  const value = nextValue(entry?.value ?? 0, delta, decimals);
   if (value === (entry?.value ?? 0)) return;
   if (value === 0) await withKey(key, 'clear', { habitId, date });
   else await withKey(key, 'set', { habitId, date, value });
 }
 
-/** Signed out: this device adds the time itself. */
+/** The earliest start among the workout link and the metric links. */
+const earliest = (s: Pick<NorthState, 'since' | 'metrics'>) => Math.min(s.since, ...Object.values(s.metrics ?? {}).map((m) => m!.since));
+
+/** Signed out: this device adds the time (and water, macros) itself. */
 async function syncDevice() {
   const s = useNorth.getState();
   if (!s.key || !s.habitId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
   const habitId = s.habitId;
-  const workouts = await db.workouts.where('start').aboveOrEqual(s.since).toArray();
+  const workouts = await db.workouts.where('start').aboveOrEqual(earliest(s)).toArray();
   const plan = planNorth(workouts, s.sent, s.since, s.resetTime);
-  if (!plan.deltas.size) return;
+  const writes: { link: string; habitId: string; date: string; delta: number; decimals: number }[] = [];
+  for (const [date, delta] of plan.deltas) writes.push({ link: '', habitId, date, delta, decimals: 0 });
+  const plans: [NorthMetric, MetricLink, ReturnType<typeof planMetric>][] = [];
+  for (const [metric, link] of Object.entries(s.metrics ?? {}) as [NorthMetric, MetricLink][]) {
+    const unit = unitOf(metric, link.unit);
+    if (!unit) continue;
+    const p = planMetric(workouts, metric, link, s.resetTime);
+    plans.push([metric, link, p]);
+    for (const [date, delta] of p.deltas) writes.push({ link: metric, habitId: link.habitId, date, delta, decimals: unit.decimals });
+  }
+  if (!writes.length) return;
+  writes.sort((x, y) => x.date.localeCompare(y.date) || x.link.localeCompare(y.link));
   useNorth.setState({ syncing: true });
-  const done = new Set<string>();
+  const done = new Map<string, Set<string>>();
   let error = '';
-  for (const [date, delta] of [...plan.deltas].sort()) {
+  for (const w of writes) {
     try {
-      await adjust(s.key, habitId, date, delta);
-      done.add(date);
+      await adjust(s.key, w.habitId, w.date, w.delta, w.decimals);
+      if (!done.has(w.link)) done.set(w.link, new Set());
+      done.get(w.link)!.add(w.date);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
       if (e instanceof NorthError && (e.status === 401 || e.status === 0)) break;
     }
   }
   // Disconnected, switched habits or signed in meanwhile: drop this round's bookkeeping.
-  if (useNorth.getState().habitId !== habitId) return useNorth.setState({ syncing: false });
-  useNorth.setState({ sent: plan.next(done), syncing: false, lastError: error, ...(done.size ? { lastSync: Date.now() } : {}) });
+  const now = useNorth.getState();
+  if (now.habitId !== habitId) return useNorth.setState({ syncing: false });
+  const metrics = { ...now.metrics };
+  for (const [metric, link, p] of plans) {
+    const cur = metrics[metric];
+    // Only if the metric still fills the habit (in the unit) this round wrote to.
+    if (cur && cur.habitId === link.habitId && cur.unit === link.unit) metrics[metric] = { ...cur, sent: p.next(done.get(metric) ?? new Set()) };
+  }
+  useNorth.setState({ sent: plan.next(done.get('') ?? new Set()), metrics, syncing: false, lastError: error, ...(done.size ? { lastSync: Date.now() } : {}) });
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -282,8 +337,8 @@ export function initNorth() {
   let watch: { unsubscribe(): void } | undefined;
   let watching = -1;
   const rewatch = () => {
-    const { key, habitId, since } = useNorth.getState();
-    const want = key && habitId && !accountId() ? since : -1;
+    const n = useNorth.getState();
+    const want = n.key && n.habitId && !accountId() ? earliest(n) : -1;
     if (want === watching) return;
     watch?.unsubscribe();
     watch = undefined;
@@ -293,7 +348,7 @@ export function initNorth() {
   };
   rewatch();
   useNorth.subscribe((s, prev) => {
-    if (s.habitId !== prev.habitId || s.key !== prev.key || s.since !== prev.since) rewatch();
+    if (s.habitId !== prev.habitId || s.key !== prev.key || s.since !== prev.since || s.metrics !== prev.metrics) rewatch();
   });
 
   // Signed in: workouts reach the server through the cloud sync, so run after each one. Ask once

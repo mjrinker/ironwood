@@ -10,7 +10,7 @@
 //
 // Only fixed operations, never arbitrary GraphQL, so this can't be used as a general proxy.
 // Keys are never logged.
-import { planNorth, validTimeZone } from './packlib.gen.js';
+import { planNorth, planMetric, intakeIn, isMetric, unitOf, nextValue, validTimeZone } from './packlib.gen.js';
 
 export const NORTH_API_URL = process.env.NORTH_API_URL || 'https://north-api-rho.vercel.app/graphql';
 /** Days written per sync call, so a call stays well inside the function time limit. */
@@ -21,7 +21,8 @@ const ENTRY = 'date value standardMet targetMet';
 
 /** @type {Record<string, { query: string, vars: (v: any) => Record<string, unknown> | null }>} */
 export const OPS = {
-  habits: { query: `query { habits(type: "duration") { ${HABIT} } settings { resetTime } }`, vars: () => ({}) },
+  // Duration habits (workout time) unless asked for quantity habits (water, macros).
+  habits: { query: `query ($type: String) { habits(type: $type) { ${HABIT} } settings { resetTime } }`, vars: (v) => ({ type: habitType(v?.type) }) },
   entry: {
     query: `query ($habitId: ID!, $date: String!) { entry(habitId: $habitId, date: $date) { ${ENTRY} } }`,
     vars: (v) => (isId(v?.habitId) && isDate(v?.date) ? { habitId: v.habitId, date: v.date } : null),
@@ -39,6 +40,8 @@ export const OPS = {
   },
 };
 
+/** @param {unknown} t */
+const habitType = (t) => (t === 'quantity' ? 'quantity' : 'duration');
 /** @param {unknown} s */
 const isId = (s) => typeof s === 'string' && s.length > 0 && s.length <= 200;
 /** @param {unknown} s */
@@ -98,19 +101,19 @@ async function north(key, name, variables, opt) {
 /** @param {unknown} e */
 const failure = (e) => (e instanceof NorthError ? json(e.status, { error: e.message }) : (console.error(e), json(500, { error: 'Something went wrong' })));
 
-/** Change a habit's entry for one day by `delta` seconds (never below zero). @param {string} key @param {string} habitId @param {string} date @param {number} delta @param {NorthOpts} opt */
-async function adjust(key, habitId, date, delta, opt) {
+/** Change a habit's entry for one day by `delta` (never below zero). @param {string} key @param {string} habitId @param {string} date @param {number} delta @param {NorthOpts} opt @param {number} [decimals] */
+async function adjust(key, habitId, date, delta, opt, decimals = 0) {
   const { entry } = await north(key, 'entry', { habitId, date }, opt);
   const was = entry?.value ?? 0;
-  const value = Math.max(0, Math.round(was + delta));
+  const value = nextValue(was, delta, decimals);
   if (value === was) return;
   if (value === 0) await north(key, 'clear', { habitId, date }, opt);
   else await north(key, 'set', { input: { habitId, date, value } }, opt);
 }
 
-/** The person's duration habits and North's day-rollover time. @param {string} key @param {NorthOpts} opt */
-async function habitsOf(key, opt) {
-  const data = await north(key, 'habits', {}, opt);
+/** The person's duration (or quantity) habits and North's day-rollover time. @param {string} key @param {NorthOpts} opt @param {unknown} [type] */
+async function habitsOf(key, opt, type) {
+  const data = await north(key, 'habits', { type: habitType(type) }, opt);
   return { habits: data.habits ?? [], resetTime: data.settings?.resetTime ?? '' };
 }
 
@@ -124,30 +127,51 @@ export async function syncAccount(uid, rpc, opt = {}) {
   if (!lease) return { connected: false };
   if (lease.busy) return { connected: true, busy: true, status: await rpc('north_status', { p_user: uid }) };
   let sent = lease.sent;
+  /** @type {Record<string, { habitId: string, sent: unknown }>} */
+  const metricsSent = {};
   let error = '';
   let synced = false;
   let more = false;
   /** @type {unknown} */
   let status;
   try {
+    // One list of writes: workout time to the duration habit, then each metric to its habit.
+    /** @type {{ link: string, habitId: string, date: string, delta: number, decimals: number }[]} */
+    const writes = [];
     const plan = planNorth(lease.workouts, lease.sent, lease.since, lease.resetTime, lease.timeZone);
-    const dates = [...plan.deltas.keys()].sort();
-    const done = new Set();
-    for (const date of dates.slice(0, DAYS_PER_CALL)) {
+    for (const [date, delta] of plan.deltas) writes.push({ link: '', habitId: lease.habitId, date, delta, decimals: 0 });
+    /** @type {Record<string, any>} */
+    const plans = {};
+    const withIntake = lease.workouts.map((/** @type {any} */ w) => ({ id: w.id, start: w.start, intake: intakeIn(w.intake) }));
+    for (const [metric, link] of Object.entries(lease.metrics ?? {})) {
+      const unit = isMetric(metric) ? unitOf(metric, link?.unit) : undefined;
+      if (!unit || !link?.habitId) continue;
+      const p = planMetric(withIntake, metric, { unit: link.unit, since: Number(link.since) || 0, sent: link.sent ?? {} }, lease.resetTime, lease.timeZone);
+      plans[metric] = { p, link };
+      for (const [date, delta] of p.deltas) writes.push({ link: metric, habitId: link.habitId, date, delta, decimals: unit.decimals });
+    }
+    writes.sort((x, y) => x.date.localeCompare(y.date) || x.link.localeCompare(y.link));
+    /** @type {Map<string, Set<string>>} */
+    const done = new Map();
+    let written = 0;
+    for (const w of writes.slice(0, DAYS_PER_CALL)) {
       try {
-        await adjust(lease.key, lease.habitId, date, /** @type {number} */ (plan.deltas.get(date)), opt);
-        done.add(date);
+        await adjust(lease.key, w.habitId, w.date, w.delta, opt, w.decimals);
+        if (!done.has(w.link)) done.set(w.link, new Set());
+        /** @type {Set<string>} */ (done.get(w.link)).add(w.date);
+        written++;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
         if (!(e instanceof NorthError) || e.status === 401) break;
       }
     }
-    sent = plan.next(done);
-    synced = done.size > 0;
-    more = !error && dates.length > done.size;
+    sent = plan.next(done.get('') ?? new Set());
+    for (const [metric, { p, link }] of Object.entries(plans)) metricsSent[metric] = { habitId: link.habitId, sent: p.next(done.get(metric) ?? new Set()) };
+    synced = written > 0;
+    more = !error && writes.length > written;
   } finally {
     // Always let go of the lease, keeping whatever was written.
-    status = await rpc('north_release', { p_user: uid, p_habit_id: lease.habitId, p_sent: sent, p_error: error, p_synced: synced });
+    status = await rpc('north_release', { p_user: uid, p_habit_id: lease.habitId, p_sent: sent, p_error: error, p_synced: synced, p_metrics: metricsSent });
   }
   return { connected: true, more, status };
 }
@@ -196,7 +220,7 @@ export function createNorthHandler({ rpc, userOf, ...opt }) {
         case 'habits': {
           const saved = await rpc('north_key', { p_user: uid });
           if (!saved) return json(404, { error: 'North isn\'t connected' });
-          return json(200, await habitsOf(saved, opt));
+          return json(200, await habitsOf(saved, opt, v.type));
         }
         case 'connect': {
           const newKey = v.key == null ? null : String(v.key).trim();
@@ -218,6 +242,25 @@ export function createNorthHandler({ rpc, userOf, ...opt }) {
             p_reset_time: String(resetTime ?? '').slice(0, 10),
             p_time_zone: v.timeZone,
             p_sent: sent,
+            p_merge: v.merge === true,
+          });
+          return json(200, { status });
+        }
+        case 'metric': {
+          // Choose the quantity habit a metric (water, calories…) fills, or stop it (habitId null).
+          if (!isMetric(v.metric)) return json(400, { error: 'Bad request' });
+          if (v.habitId == null) return json(200, { status: await rpc('north_set_metric', { p_user: uid, p_metric: v.metric, p_link: null, p_merge: false }) });
+          if (!isId(v.habitId) || !unitOf(v.metric, v.unit) || !Number.isFinite(v.since)) return json(400, { error: 'Bad request' });
+          const saved = await rpc('north_key', { p_user: uid });
+          if (!saved) return json(400, { error: 'Connect North first' });
+          const { habits } = await habitsOf(saved, opt, 'quantity');
+          const habit = habits.find((/** @type {any} */ h) => h.id === v.habitId && h.type === 'quantity');
+          if (!habit) return json(400, { error: "That habit isn't one of your North quantity habits" });
+          const sent = v.sent && typeof v.sent === 'object' && !Array.isArray(v.sent) ? v.sent : {};
+          const status = await rpc('north_set_metric', {
+            p_user: uid,
+            p_metric: v.metric,
+            p_link: { habitId: habit.id, habitTitle: String(habit.title).slice(0, 200), unit: v.unit, since: v.since, sent },
             p_merge: v.merge === true,
           });
           return json(200, { status });

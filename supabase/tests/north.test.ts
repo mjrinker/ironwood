@@ -60,7 +60,11 @@ const sentReq = calls.at(-1)!;
 const sentBody = JSON.parse(String(sentReq.init.body));
 ok(r.status === 200 && (await r.json()).settings.resetTime === '03:00', 'habits are passed back');
 ok(sentReq.url === 'http://north.test/graphql' && (sentReq.init.headers as Record<string, string>)['x-api-key'] === 'nk_secret', 'the key goes to North as x-api-key');
-ok(/habits\(type: "duration"\)/.test(sentBody.query), 'asks only for duration habits');
+ok(/habits\(type: \$type\)/.test(sentBody.query) && sentBody.variables.type === 'duration', 'asks only for duration habits by default');
+await post({ op: 'habits', vars: { type: 'quantity' } });
+ok(JSON.parse(String(calls.at(-1)!.init.body)).variables.type === 'quantity', 'or quantity habits, for water and macros');
+await post({ op: 'habits', vars: { type: 'binary; drop' } });
+ok(JSON.parse(String(calls.at(-1)!.init.body)).variables.type === 'duration', 'any other type falls back to duration');
 const before = calls.length;
 ok((await post({ op: 'habits' }, null)).status === 401, 'no key and not signed in: refused');
 ok((await post({ query: '{ me { id } }' })).status === 400, 'arbitrary GraphQL is refused');
@@ -81,3 +85,30 @@ r = await post({ op: 'clear', vars: { habitId: 'h', date: '2026-12-10' } });
 ok(r.status === 502 && /Habit not found/.test((await r.json()).error), "North's errors are passed on");
 const down = await relay(new Request('http://x', { method: 'POST', headers: { 'x-north-key': 'k' }, body: '{"op":"habits"}' }), { fetch: async () => { throw new Error('ECONNREFUSED'); } });
 ok(down.status === 502, 'North unreachable: 502');
+
+// ---- water and macros (quantity habits)
+{
+  const { planMetric, metricAmount, guessUnit, nextValue } = await import('../../src/lib/northPlan.ts');
+  const intake = (waterMl: number, protein = 0, kcal = 0, servings = 1) => ({ waterMl, items: protein || kcal ? [{ timing: 'after' as const, kind: 'protein' as const, brand: '', product: '', serving: '1 scoop', servings, per: { protein_g: protein, calories_kcal: kcal } }] : [] });
+  ok(metricAmount('water', 'floz', intake(709.764)) === 24 && metricAmount('water', 'ml', intake(709.764)) === 710 && metricAmount('water', 'l', intake(750)) === 0.75 && metricAmount('water', 'cup', intake(709.764)) === 3, 'water in fl oz, mL, L or cups');
+  ok(metricAmount('protein', 'g', intake(0, 24, 120, 1.5)) === 36 && metricAmount('calories', 'kcal', intake(0, 24, 120, 1.5)) === 180 && metricAmount('calories', 'kj', intake(0, 24, 120, 1.5)) === 753, 'macros from the supplements (servings count)');
+  ok(metricAmount('fat', 'g', intake(500)) === 0 && metricAmount('water', 'floz', null) === 0, 'nothing logged: zero');
+  ok(guessUnit('water', 'oz') === 'floz' && guessUnit('water', 'mL') === 'ml' && guessUnit('water', 'Liters') === 'l' && guessUnit('water', 'glasses') === 'cup' && guessUnit('water', '', 'ml') === 'ml' && guessUnit('calories', 'kJ') === 'kj' && guessUnit('protein', 'grams') === 'g', "unit guessed from the habit's");
+  ok(nextValue(10.25, 2.3, 1) === 12.6 && nextValue(3, -5) === 0, 'values rounded to the unit, never below zero');
+  const ws = [
+    { id: 'a', start: at('2026-12-10T18:00:00'), intake: intake(709.764, 30) },
+    { id: 'b', start: at('2026-12-10T07:00:00'), intake: intake(236.588) },
+    { id: 'c', start: at('2026-12-11T07:00:00'), intake: null },
+  ];
+  let link = { unit: 'floz', since, sent: {} as SentMap };
+  let p = planMetric(ws, 'water', link);
+  ok(p.deltas.size === 1 && p.deltas.get('2026-12-10') === 32, 'two workouts of water on a day add up (24 + 8 fl oz); none logged: nothing sent');
+  link = { ...link, sent: p.next(new Set(['2026-12-10'])) };
+  ws[0].intake = intake(354.882, 30);
+  p = planMetric(ws, 'water', link);
+  ok(p.deltas.get('2026-12-10') === -12, 'less water logged afterwards takes the difference back off');
+  link = { ...link, sent: p.next(new Set(['2026-12-10'])) };
+  ok(planMetric(ws, 'water', link).deltas.size === 0, 'then settled');
+  ok(planMetric(ws, 'protein', { unit: 'g', since, sent: {} }).deltas.get('2026-12-10') === 30, 'protein goes to its own habit the same way');
+  ok(planMetric(ws, 'water', { unit: 'floz', since: at('2026-12-10T12:00:00'), sent: {} }).deltas.get('2026-12-10') === 12, "only workouts from the metric's own start");
+}

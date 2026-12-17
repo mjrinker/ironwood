@@ -4028,6 +4028,184 @@ const BUILTIN_EXERCISES = rows.map(([name, equipment, primary, secondary = [], t
 	secondary,
 	type: type ?? (equipment === "none" ? "reps_only" : "weight_reps")
 }));
+// src/lib/intake.ts
+const TIMINGS = [
+	["before", "Before"],
+	["during", "During"],
+	["after", "After"]
+];
+const N = (key, label, unit, group, health = label) => ({
+	key,
+	label,
+	unit,
+	group,
+	...health ? { health } : {}
+});
+const NUTRIENTS = [
+	N("calories_kcal", "Calories", "kcal", "Basics", "Dietary Energy"),
+	N("protein_g", "Protein", "g", "Basics"),
+	N("carbs_g", "Carbs", "g", "Basics", "Carbohydrates"),
+	N("fiber_g", "Fiber", "g", "Basics"),
+	N("sugar_g", "Sugar", "g", "Basics", "Dietary Sugar"),
+	N("fat_g", "Fat", "g", "Basics", "Total Fat"),
+	N("saturated_fat_g", "Saturated Fat", "g", "Basics"),
+	N("monounsaturated_fat_g", "Monounsaturated Fat", "g", "Basics"),
+	N("polyunsaturated_fat_g", "Polyunsaturated Fat", "g", "Basics"),
+	N("cholesterol_mg", "Cholesterol", "mg", "Basics", "Dietary Cholesterol"),
+	N("caffeine_mg", "Caffeine", "mg", "Basics"),
+	N("creatine_g", "Creatine", "g", "Basics", null),
+	N("aminos_g", "Amino Acids (BCAA/EAA)", "g", "Basics", null),
+	N("water_ml", "Water", "mL", "Basics"),
+	N("vitamin_a_mcg", "Vitamin A", "mcg", "Vitamins"),
+	N("thiamin_mg", "Thiamin (B1)", "mg", "Vitamins", "Thiamin"),
+	N("riboflavin_mg", "Riboflavin (B2)", "mg", "Vitamins", "Riboflavin"),
+	N("niacin_mg", "Niacin (B3)", "mg", "Vitamins", "Niacin"),
+	N("pantothenic_acid_mg", "Pantothenic Acid (B5)", "mg", "Vitamins", "Pantothenic Acid"),
+	N("vitamin_b6_mg", "Vitamin B6", "mg", "Vitamins"),
+	N("biotin_mcg", "Biotin (B7)", "mcg", "Vitamins", "Biotin"),
+	N("folate_mcg", "Folate (B9)", "mcg", "Vitamins", "Folate"),
+	N("vitamin_b12_mcg", "Vitamin B12", "mcg", "Vitamins"),
+	N("vitamin_c_mg", "Vitamin C", "mg", "Vitamins"),
+	N("vitamin_d_mcg", "Vitamin D", "mcg", "Vitamins"),
+	N("vitamin_e_mg", "Vitamin E", "mg", "Vitamins"),
+	N("vitamin_k_mcg", "Vitamin K", "mcg", "Vitamins"),
+	N("sodium_mg", "Sodium", "mg", "Minerals"),
+	N("potassium_mg", "Potassium", "mg", "Minerals"),
+	N("magnesium_mg", "Magnesium", "mg", "Minerals"),
+	N("calcium_mg", "Calcium", "mg", "Minerals"),
+	N("chloride_mg", "Chloride", "mg", "Minerals"),
+	N("phosphorus_mg", "Phosphorus", "mg", "Minerals"),
+	N("iron_mg", "Iron", "mg", "Minerals"),
+	N("zinc_mg", "Zinc", "mg", "Minerals"),
+	N("copper_mg", "Copper", "mg", "Minerals"),
+	N("manganese_mg", "Manganese", "mg", "Minerals"),
+	N("selenium_mcg", "Selenium", "mcg", "Minerals"),
+	N("chromium_mcg", "Chromium", "mcg", "Minerals"),
+	N("molybdenum_mcg", "Molybdenum", "mcg", "Minerals"),
+	N("iodine_mcg", "Iodine", "mcg", "Minerals")
+];
+Object.fromEntries(NUTRIENTS.map((n) => [n.key, n]));
+const KIND = Object.fromEntries([
+	{
+		kind: "protein",
+		label: "Protein",
+		fields: [
+			"protein_g",
+			"calories_kcal",
+			"carbs_g",
+			"fat_g"
+		],
+		serving: "1 scoop"
+	},
+	{
+		kind: "preworkout",
+		label: "Pre-Workout",
+		fields: [
+			"caffeine_mg",
+			"calories_kcal",
+			"creatine_g"
+		],
+		serving: "1 scoop"
+	},
+	{
+		kind: "creatine",
+		label: "Creatine",
+		fields: ["creatine_g"],
+		serving: "1 scoop"
+	},
+	{
+		kind: "electrolytes",
+		label: "Electrolytes",
+		fields: [
+			"sodium_mg",
+			"potassium_mg",
+			"magnesium_mg",
+			"sugar_g"
+		],
+		serving: "1 packet"
+	},
+	{
+		kind: "aminos",
+		label: "BCAA / EAA",
+		fields: ["aminos_g", "calories_kcal"],
+		serving: "1 scoop"
+	},
+	{
+		kind: "carbs",
+		label: "Carbs / Energy Gel",
+		fields: [
+			"carbs_g",
+			"calories_kcal",
+			"sugar_g",
+			"caffeine_mg"
+		],
+		serving: "1 gel"
+	},
+	{
+		kind: "caffeine",
+		label: "Caffeine / Coffee",
+		fields: ["caffeine_mg"],
+		serving: "1 cup"
+	},
+	{
+		kind: "other",
+		label: "Other",
+		fields: [
+			"calories_kcal",
+			"protein_g",
+			"carbs_g"
+		],
+		serving: "1 serving"
+	}
+].map((k) => [k.kind, k]));
+const ML_PER_FLOZ = 29.5735;
+const round = (n) => Math.round(n * 10) / 10;
+/** Totals across every item (amount per serving × servings). */
+function totals(intake) {
+	const out = {};
+	for (const it of intake?.items ?? []) for (const [k, v] of Object.entries(it.per)) if (v) out[k] = round((out[k] ?? 0) + v * it.servings);
+	return out;
+}
+const isEmpty = (i) => !i || !i.waterMl && !i.items.length;
+const TIMING_KEYS = TIMINGS.map(([k]) => k);
+const text = (v, max = 80) => typeof v === "string" ? v.slice(0, max) : "";
+const amount = (v, max) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max ? v : void 0;
+/** Amounts in a serving, as stored; anything that isn't a sensible amount is dropped. */
+function readNutrients(raw) {
+	const per = {};
+	const p = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+	for (const n of NUTRIENTS) {
+		const v = amount(Number(p[n.key]), n.unit === "mcg" ? 1e7 : n.unit === "mg" ? 1e5 : 1e4);
+		if (v) per[n.key] = v;
+	}
+	return per;
+}
+/** Reads a stored intake, dropping anything that doesn't look right. */
+function intakeIn(raw) {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const r = raw;
+	const items = [];
+	for (const x of Array.isArray(r.items) ? r.items.slice(0, 40) : []) {
+		if (!x || typeof x !== "object") continue;
+		const o = x;
+		const per = readNutrients(o.per);
+		items.push({
+			timing: TIMING_KEYS.includes(o.timing) ? o.timing : "before",
+			kind: o.kind in KIND ? o.kind : "other",
+			brand: text(o.brand),
+			product: text(o.product),
+			serving: text(o.serving, 40),
+			servings: amount(o.servings, 100) ?? 1,
+			per
+		});
+	}
+	const waterMl = amount(r.water_ml, 2e4);
+	const out = {
+		...waterMl ? { waterMl } : {},
+		items
+	};
+	return isEmpty(out) ? null : out;
+}
 // src/lib/northPlan.ts
 /** "03:30" → 210 minutes; anything unreadable → 0 (midnight). */
 function resetMinutes(resetTime) {
@@ -4067,13 +4245,14 @@ function validTimeZone(tz) {
 }
 /** Whole minutes, in seconds (North shows minutes; seconds would just be noise). */
 const workoutSeconds = (w) => Math.max(0, Math.round((w.end - w.start) / 6e4) * 60);
-/** Compare the workouts (from `since` on) with what was sent, per day. */
-function planNorth(workouts, sent, since, resetTime, timeZone) {
+/** Amounts can be fractional (fl oz, liters): keep sums clean so "no change" is exactly zero. */
+const clean = (n) => Math.round(n * 1e6) / 1e6;
+/** What each workout should have added, on the North day it started: compared with what was sent. */
+function planAmounts(items, sent, since, resetTime, timeZone) {
 	const want = {};
-	for (const w of workouts) {
-		if (w.start < since || !(w.end > w.start)) continue;
-		const seconds = workoutSeconds(w);
-		if (seconds > 0) want[w.id] = { [northDate(w.start, resetTime, timeZone)]: seconds };
+	for (const it of items) {
+		if (it.start < since || !(it.amount > 0)) continue;
+		want[it.id] = { [northDate(it.start, resetTime, timeZone)]: it.amount };
 	}
 	const deltas = /* @__PURE__ */ new Map();
 	const ids = /* @__PURE__ */ new Set([...Object.keys(want), ...Object.keys(sent)]);
@@ -4081,10 +4260,11 @@ function planNorth(workouts, sent, since, resetTime, timeZone) {
 		const have = sent[id] ?? {};
 		const to = want[id] ?? {};
 		for (const date of /* @__PURE__ */ new Set([...Object.keys(have), ...Object.keys(to)])) {
-			const d = (to[date] ?? 0) - (have[date] ?? 0);
-			if (d) deltas.set(date, (deltas.get(date) ?? 0) + d);
+			const d = clean((to[date] ?? 0) - (have[date] ?? 0));
+			if (d) deltas.set(date, clean((deltas.get(date) ?? 0) + d));
 		}
 	}
+	for (const [date, d] of deltas) if (!d) deltas.delete(date);
 	return {
 		deltas,
 		next(done) {
@@ -4103,4 +4283,109 @@ function planNorth(workouts, sent, since, resetTime, timeZone) {
 		}
 	};
 }
-export { BUILTIN_EXERCISES, LIMITS, PACK_FORMAT, PACK_FORMAT_GUIDE, PACK_VERSION, PackError, exerciseMatcher, planImport, planNorth, readPack, validTimeZone };
+/** Compare the workouts (from `since` on) with what was sent, per day: workout time in seconds. */
+function planNorth(workouts, sent, since, resetTime, timeZone) {
+	return planAmounts(workouts.filter((w) => w.end > w.start).map((w) => ({
+		id: w.id,
+		start: w.start,
+		amount: workoutSeconds(w)
+	})), sent, since, resetTime, timeZone);
+}
+const GRAMS = [{
+	key: "g",
+	label: "g",
+	perBase: 1,
+	decimals: 1
+}];
+const NORTH_METRICS = [
+	{
+		key: "water",
+		label: "Water",
+		nutrient: null,
+		units: [
+			{
+				key: "floz",
+				label: "fl oz",
+				perBase: 1 / ML_PER_FLOZ,
+				decimals: 1
+			},
+			{
+				key: "ml",
+				label: "mL",
+				perBase: 1,
+				decimals: 0
+			},
+			{
+				key: "l",
+				label: "L",
+				perBase: .001,
+				decimals: 2
+			},
+			{
+				key: "cup",
+				label: "cups (8 fl oz)",
+				perBase: 1 / (8 * ML_PER_FLOZ),
+				decimals: 2
+			}
+		]
+	},
+	{
+		key: "calories",
+		label: "Calories",
+		nutrient: "calories_kcal",
+		units: [{
+			key: "kcal",
+			label: "kcal",
+			perBase: 1,
+			decimals: 0
+		}, {
+			key: "kj",
+			label: "kJ",
+			perBase: 4.184,
+			decimals: 0
+		}]
+	},
+	{
+		key: "protein",
+		label: "Protein",
+		nutrient: "protein_g",
+		units: GRAMS
+	},
+	{
+		key: "carbs",
+		label: "Carbs",
+		nutrient: "carbs_g",
+		units: GRAMS
+	},
+	{
+		key: "fat",
+		label: "Fat",
+		nutrient: "fat_g",
+		units: GRAMS
+	}
+];
+const NORTH_METRIC = Object.fromEntries(NORTH_METRICS.map((m) => [m.key, m]));
+const isMetric = (k) => typeof k === "string" && Object.hasOwn(NORTH_METRIC, k);
+const unitOf = (metric, unit) => NORTH_METRIC[metric].units.find((u) => u.key === unit);
+/** How much of a metric one workout's intake comes to, in the chosen unit (rounded as sent). */
+function metricAmount(metric, unit, intake) {
+	const info = NORTH_METRIC[metric];
+	const u = unitOf(metric, unit) ?? info.units[0];
+	const base = info.nutrient ? totals(intake)[info.nutrient] ?? 0 : intake?.waterMl ?? 0;
+	const f = 10 ** u.decimals;
+	return Math.round(base * u.perBase * f) / f;
+}
+/** One metric's plan: each workout's amount on the North day it started. */
+function planMetric(workouts, metric, link, resetTime, timeZone) {
+	return planAmounts(workouts.map((w) => ({
+		id: w.id,
+		start: w.start,
+		amount: metricAmount(metric, link.unit, w.intake)
+	})), link.sent, link.since, resetTime, timeZone);
+}
+/** A day's new value: never below zero, rounded to what the unit shows. */
+const nextValue = (was, delta, decimals = 0) => {
+	const f = 10 ** decimals;
+	return Math.max(0, Math.round((was + delta) * f) / f);
+};
+export { BUILTIN_EXERCISES, LIMITS, NORTH_METRICS, PACK_FORMAT, PACK_FORMAT_GUIDE, PACK_VERSION, PackError, exerciseMatcher, intakeIn, isMetric, nextValue, planImport, planMetric, planNorth, readPack, unitOf, validTimeZone };
