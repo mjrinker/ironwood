@@ -131,13 +131,35 @@ export function normalRange<T extends Pick<WSet, 'reps' | 'repsMax'>>(s: T): T {
   return (lo === hi ? { ...rest, reps: lo } : { ...rest, reps: lo, repsMax: hi }) as T;
 }
 
-/**
- * A rep range for a fixed count, starting at the count so you build up from where you are:
- * two reps of room at low counts, about a quarter more past 8 (5→5–7, 8→8–10, 12→12–15, 20→20–25).
- */
-export function suggestRange(reps: number): { reps: number; repsMax: number } {
+export type Movement = 'compound' | 'isolation';
+
+const ISOLATION = /\b(curls?|raises?|fly|flyes?|flies|flys|extensions?|kickbacks?|pushdowns?|pressdowns?|crossovers?|shrugs?|pullovers?|calf|wrist|crunch(es)?|pec deck|adduct\w*|abduct\w*|face pull|skull ?crushers?|straight arm|pallof|svend|plate squeeze|plate press|hyperextension|sissy|around the world|halo|landmine 180|cuban|triceps? press|jm press|tate press|rotation|twist|woodchopper|side bend|pull apart|pumps)\b/i;
+/** Whole-body lifts whose names would otherwise read as isolation. */
+const FULL_BODY = /\b(thrusters?|get ?up|man makers?|high pull|jump shrug)\b/i;
+const COMPOUND = /\b(squats?|deadlifts?|press|rows?|pull ?ups?|chin ?ups?|pulldowns?|dips?|lunges?|step ?ups?|cleans?|snatch|jerk|thrusts?|good mornings?|push ?ups?|swings?|carry|bridge)\b/i;
+
+/** Compound (several joints, big loads) or isolation (one joint), from the movement in the name; else from how many muscles it works. */
+export function movementOf(ex: Pick<Exercise, 'name' | 'secondary'> | undefined): Movement {
+  if (!ex) return 'compound';
+  if (FULL_BODY.test(ex.name)) return 'compound';
+  if (ISOLATION.test(ex.name)) return 'isolation';
+  if (COMPOUND.test(ex.name)) return 'compound';
+  return ex.secondary.length >= 2 ? 'compound' : 'isolation';
+}
+
+// The usual ranges around each count. Compounds move in small steps relative to the load, so they
+// keep tighter ranges at low reps and center on the count around 10 (10 → 8–12). Isolation moves jump
+// a bigger share of the weight per step, so they get more room (8 → 8–12) and build up from 10 (10 → 10–12).
+const COMPOUND_RANGES: Record<number, [number, number]> = { 1: [1, 3], 2: [2, 4], 3: [3, 5], 4: [4, 6], 5: [5, 7], 6: [6, 8], 7: [6, 8], 8: [8, 10], 9: [8, 10], 10: [8, 12], 11: [10, 12], 12: [12, 15], 13: [12, 15], 14: [12, 15] };
+const ISOLATION_RANGES: Record<number, [number, number]> = { 1: [1, 4], 2: [2, 5], 3: [3, 6], 4: [4, 7], 5: [5, 8], 6: [6, 8], 7: [6, 8], 8: [8, 12], 9: [8, 12], 10: [10, 12], 11: [10, 12], 12: [12, 15], 13: [12, 15], 14: [12, 15] };
+
+/** A rep range for a fixed count, by movement: e.g. 6 → 6–8, 10 → 8–12 (compound) or 10–12 (isolation), 12 → 12–15. */
+export function suggestRange(reps: number, movement: Movement = 'compound'): { reps: number; repsMax: number } {
   const n = Math.max(1, Math.round(reps));
-  return { reps: n, repsMax: n + Math.max(2, Math.floor(n / 4)) };
+  const table = movement === 'isolation' ? ISOLATION_RANGES : COMPOUND_RANGES;
+  const r = table[n] ?? (n < 20 ? [15, 20] : [n, n + 5]);
+  // Never start a range above the count you already do.
+  return { reps: Math.min(r[0], n), repsMax: Math.max(r[1], n + 1) };
 }
 
 /** A working set with one rep count and no range. */
@@ -149,15 +171,15 @@ export function fixedCountExercises(list: WorkoutExercise[], exOf: (id: string) 
 }
 
 /** Turn an exercise's fixed-count working sets into ranges (sets already on a range are left alone). */
-export function withRanges(we: WorkoutExercise): WorkoutExercise {
-  return { ...we, sets: we.sets.map((s) => (isFixed(s) ? { ...s, ...suggestRange(s.reps!) } : s)) };
+export function withRanges(we: WorkoutExercise, movement: Movement = 'compound'): WorkoutExercise {
+  return { ...we, sets: we.sets.map((s) => (isFixed(s) ? { ...s, ...suggestRange(s.reps!, movement) } : s)) };
 }
 
 /** "3 × 8 → 8–10" or "10, 8, 6 → 10–12, 8–10, 6–8": the working sets before and after. */
-export function rangeChange(we: WorkoutExercise): { from: string; to: string } {
+export function rangeChange(we: WorkoutExercise, movement: Movement = 'compound'): { from: string; to: string } {
   const counted = (s: WSet) => isWorking(s) && s.reps != null;
   const before = we.sets.filter(counted);
-  const after = withRanges(we).sets.filter(counted);
+  const after = withRanges(we, movement).sets.filter(counted);
   const fmt = (s: WSet) => (s.repsMax != null && s.repsMax !== s.reps ? `${s.reps}–${s.repsMax}` : `${s.reps}`);
   const join = (sets: WSet[]) => {
     const parts = sets.map(fmt);

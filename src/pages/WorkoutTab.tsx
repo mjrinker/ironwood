@@ -9,7 +9,7 @@ import { useExerciseMap } from '../lib/hooks';
 import { conversionChanges, planConversion } from '../lib/convert';
 import { freshIds } from '../lib/ops';
 import { changedWeeks, clampVariants, compress, currentWeek, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS, weekLists } from '../lib/program';
-import { fixedCountExercises, rangeChange, withRanges } from '../lib/progression';
+import { fixedCountExercises, movementOf, rangeChange, withRanges } from '../lib/progression';
 import { RangeOffer, type RangeItem } from '../components/RangeOffer';
 import { startWorkout } from '../lib/start';
 import { useActive } from '../store/active';
@@ -38,7 +38,8 @@ export function WorkoutTab() {
         for (const we of fixedCountExercises(list, (x) => exMap.get(x))) {
           if (seen.has(we.exerciseId)) continue;
           seen.add(we.exerciseId);
-          items.push({ key: `${r.id}:${we.exerciseId}`, name: exMap.get(we.exerciseId)?.name ?? 'Exercise', where: r.name, ...rangeChange(we) });
+          const ex = exMap.get(we.exerciseId);
+          items.push({ key: `${r.id}:${we.exerciseId}`, name: ex?.name ?? 'Exercise', where: r.name, movement: movementOf(ex), ...rangeChange(we, movementOf(ex)) });
         }
       }
     }
@@ -50,7 +51,7 @@ export function WorkoutTab() {
     await db.transaction('rw', db.routines, async () => {
       for (const r of inProgram) {
         if (!keys.some((k) => k.startsWith(r.id + ':'))) continue;
-        const lists = weekLists(r, f.weeks).map((l) => l.map((we) => (pick.has(`${r.id}:${we.exerciseId}`) ? withRanges(we) : we)));
+        const lists = weekLists(r, f.weeks).map((l) => l.map((we) => (pick.has(`${r.id}:${we.exerciseId}`) ? withRanges(we, movementOf(exMap.get(we.exerciseId))) : we)));
         await db.routines.update(r.id, { ...compress(lists), updatedAt: Date.now() });
       }
     });

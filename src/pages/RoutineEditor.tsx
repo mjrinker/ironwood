@@ -7,7 +7,7 @@ import { db, uid } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { cloneExercises } from '../lib/ops';
 import { applyWeekEdit, currentWeek, exercisesForWeek, fmtWeeks, isProgram, laterChanges, signature, weekLists, type EditScope } from '../lib/program';
-import { fixedCountExercises, normalRange, rangeChange, withRanges } from '../lib/progression';
+import { fixedCountExercises, movementOf, normalRange, rangeChange, withRanges } from '../lib/progression';
 import { RangeOffer, type RangeItem } from '../components/RangeOffer';
 import type { Folder, Routine, WorkoutExercise } from '../types';
 
@@ -175,7 +175,13 @@ export function RoutineEditor() {
               setDirty(true);
               if (!v) return;
               const fixed = fixedCountExercises(exercises, (x) => exMap.get(x));
-              if (fixed.length) setRangeOffer(fixed.map((we) => ({ key: we.id, name: exMap.get(we.exerciseId)?.name ?? 'Exercise', ...rangeChange(we) })));
+              if (fixed.length)
+                setRangeOffer(
+                  fixed.map((we) => {
+                    const ex = exMap.get(we.exerciseId);
+                    return { key: we.id, name: ex?.name ?? 'Exercise', movement: movementOf(ex), ...rangeChange(we, movementOf(ex)) };
+                  }),
+                );
             }}
           />
         )}
@@ -218,7 +224,7 @@ export function RoutineEditor() {
           items={rangeOffer}
           onClose={() => setRangeOffer(null)}
           onApply={(keys) => {
-            setExercises((list) => list.map((we) => (keys.includes(we.id) ? withRanges(we) : we)));
+            setExercises((list) => list.map((we) => (keys.includes(we.id) ? withRanges(we, movementOf(exMap.get(we.exerciseId))) : we)));
             setWeekDirty(true);
             setRangeOffer(null);
             toast(`Rep ranges set for ${keys.length} exercise${keys.length === 1 ? '' : 's'}`);

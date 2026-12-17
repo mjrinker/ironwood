@@ -9,6 +9,8 @@ export interface RangeItem {
   name: string;
   /** Optional second line, e.g. the routine it's in. */
   where?: string;
+  /** Compound or isolation: what the suggested range is based on. */
+  movement?: string;
   from: string;
   to: string;
 }
@@ -28,7 +30,7 @@ export function RangeOffer({ items, onApply, onClose }: { items: RangeItem[]; on
     <Sheet open onClose={onClose} title="Use Rep Ranges?">
       <p className="pad" style={{ fontSize: 14, color: 'var(--text-2)', margin: '0 0 10px' }}>
         Progressive overload adds weight once you hit the top of a range on every set.{' '}
-        {items.length === 1 ? 'This exercise uses' : `These ${items.length} exercises use`} a single rep count. Switch to a range starting at that count?
+        {items.length === 1 ? 'This exercise uses' : `These ${items.length} exercises use`} a single rep count. Switch to a range suited to each one?
       </p>
       <div className="list">
         {items.length > 1 && (
@@ -45,7 +47,7 @@ export function RangeOffer({ items, onApply, onClose }: { items: RangeItem[]; on
               <div className="s">
                 {on.has(i.key) ? (
                   <>
-                    {i.from} → <b>{i.to}</b> reps
+                    {i.from} → <b>{i.to}</b> reps{i.movement ? ` · ${i.movement}` : ''}
                   </>
                 ) : (
                   <>Keeps {i.from} reps</>

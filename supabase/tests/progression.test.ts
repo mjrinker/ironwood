@@ -62,8 +62,18 @@ ok(dropTip([live[0]], 0, bench, 'lbs') === undefined, 'last set: no tip');
 // Fixed rep counts → ranges when progression is switched on.
 {
   const { suggestRange, fixedCountExercises, withRanges, rangeChange } = await import('../../src/lib/progression.ts');
-  const r = (n: number) => { const x = suggestRange(n); return `${x.reps}-${x.repsMax}`; };
-  ok([1, 3, 5, 6, 8, 10, 12, 15, 20].map(r).join(' ') === '1-3 3-5 5-7 6-8 8-10 10-12 12-15 15-18 20-25', `suggested ranges: ${[1, 3, 5, 6, 8, 10, 12, 15, 20].map(r).join(' ')}`);
+  const { movementOf } = await import('../../src/lib/progression.ts');
+  const r = (n: number, m: 'compound' | 'isolation' = 'compound') => { const x = suggestRange(n, m); return `${x.reps}-${x.repsMax}`; };
+  const counts = [1, 3, 5, 6, 8, 10, 12, 15, 20];
+  ok(counts.map((n) => r(n)).join(' ') === '1-3 3-5 5-7 6-8 8-10 8-12 12-15 15-20 20-25', `compound ranges: ${counts.map((n) => r(n)).join(' ')}`);
+  ok(counts.map((n) => r(n, 'isolation')).join(' ') === '1-4 3-6 5-8 6-8 8-12 10-12 12-15 15-20 20-25', `isolation ranges: ${counts.map((n) => r(n, 'isolation')).join(' ')}`);
+  ok(suggestRange(17).reps <= 17 && suggestRange(17).repsMax > 17, 'range never starts above the count');
+  const mv = (name: string, secondary: string[] = []) => movementOf({ name, secondary: secondary as never });
+  const names: [string, string][] = [['Bench Press (Barbell)', 'compound'], ['Romanian Deadlift (Barbell)', 'compound'], ['Lat Pulldown (Cable)', 'compound'], ['Leg Press', 'compound'], ['Pull Up', 'compound'], ['Hip Thrust (Barbell)', 'compound'], ['Close Grip Bench Press', 'compound'], ['Thruster (Barbell)', 'compound'], ['Kettlebell Turkish Get Up', 'compound'], ['Upright Row (Barbell)', 'compound'],
+    ['Bicep Curl (Dumbbell)', 'isolation'], ['Leg Curl (Machine)', 'isolation'], ['Lateral Raise (Cable)', 'isolation'], ['Leg Extension (Machine)', 'isolation'], ['Overhead Triceps Extension (Dumbbell)', 'isolation'], ['Triceps Rope Pushdown', 'isolation'], ['Chest Fly (Dumbbell)', 'isolation'], ['Skullcrusher (EZ Bar)', 'isolation'], ['Standing Calf Raise', 'isolation'], ['Face Pull', 'isolation'], ['JM Press (Barbell)', 'isolation'], ['Straight Arm Lat Pulldown (Cable)', 'isolation'], ['Pallof Press', 'isolation'], ['Jump Shrug', 'compound']];
+  const wrong = names.filter(([n, m]) => mv(n) !== m);
+  ok(!wrong.length, `movement by name${wrong.length ? ': wrong ' + wrong.map((w) => w[0]).join(', ') : ''}`);
+  ok(mv('Landmine Thing', ['triceps', 'shoulders']) === 'compound' && mv('Odd Thing', ['forearms']) === 'isolation', 'unknown names fall back to muscles worked');
   const mk = (exerciseId: string, sets: Partial<WSet>[]): WorkoutExercise => ({ id: id(), exerciseId, notes: '', restSec: 90, supersetId: null, sets: sets.map((s) => ({ id: id(), type: 'normal', done: false, ...s }) as WSet) });
   const fixed = mk('bench', [{ type: 'warmup', reps: 12 }, { reps: 8 }, { reps: 8 }, { reps: 8 }]);
   const pyramid = mk('row', [{ reps: 10 }, { reps: 8 }, { reps: 6 }, {}]);
@@ -77,6 +87,7 @@ ok(dropTip([live[0]], 0, bench, 'lbs') === undefined, 'last set: no tip');
   ok(conv.sets[0].repsMax == null && conv.sets[0].reps === 12, 'warm-up left alone');
   ok(conv.sets.slice(1).every((s) => s.reps === 8 && s.repsMax === 10), 'working sets 8 → 8–10');
   ok(JSON.stringify(rangeChange(fixed)) === JSON.stringify({ from: '3 × 8', to: '3 × 8–10' }), `summary: ${JSON.stringify(rangeChange(fixed))}`);
-  ok(rangeChange(pyramid).to === '10–12, 8–10, 6–8', `pyramid: ${rangeChange(pyramid).to}`);
+  ok(rangeChange(pyramid).to === '8–12, 8–10, 6–8', `pyramid (compound): ${rangeChange(pyramid).to}`);
+  ok(rangeChange(pyramid, 'isolation').to === '10–12, 8–12, 6–8', `pyramid (isolation): ${rangeChange(pyramid, 'isolation').to}`);
   ok(withRanges(ranged).sets[0].repsMax === 10, 'existing range kept');
 }
