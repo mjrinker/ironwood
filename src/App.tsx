@@ -36,6 +36,9 @@ import { useSettings } from './store/settings';
 import { useShallow } from 'zustand/react/shallow';
 import { applyAppearance } from './lib/appearance';
 
+/** Reopening into the workout happens once per launch. */
+let resumed = false;
+
 const TAB_ROUTES = ['/', '/workout', '/discover', '/profile'];
 
 function useTheme() {
@@ -68,7 +71,11 @@ export function App() {
   // Reopening the app mid-workout goes straight back to it.
   const nav = useNavigate();
   useEffect(() => {
-    if (useActive.getState().workout && window.location.pathname === '/') nav('/log', { replace: true });
+    // Pushed on top of Home (not replacing it), so minimising or swiping back lands there.
+    if (!resumed && useActive.getState().workout && window.location.pathname === '/') {
+      resumed = true;
+      nav('/log');
+    }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

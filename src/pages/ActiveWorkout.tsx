@@ -92,7 +92,12 @@ export function ActiveWorkout() {
     <div className="page no-tabs" style={{ paddingBottom: rest ? 140 : undefined }}>
       <header className="nav">
         <div className="nav-l">
-          <button className="nav-btn" onClick={() => nav(-1)} aria-label="Minimise">
+          <button
+            className="nav-btn"
+            // Back to wherever you were; opened straight into the workout (e.g. on relaunch), there's nothing behind it, so go Home.
+            onClick={() => ((window.history.state as { idx?: number } | null)?.idx ? nav(-1) : nav('/', { replace: true }))}
+            aria-label="Minimise"
+          >
             <Icon name="down" size={26} />
           </button>
         </div>
