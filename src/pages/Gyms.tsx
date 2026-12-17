@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { CheckInEditor } from '../components/CheckIn';
 import { MachineSheet, StepRuleSheet, uLabel } from '../components/GymUI';
 import { ask, confirmDanger, Nav, NumInput, toast } from '../components/ui';
 import { db } from '../db';
+import { CHECKIN_FORMAT } from '../lib/checkin';
 import { machineSummary, ruleFor, ruleSummary, STEP_KEYS, STEP_LABELS } from '../lib/gym';
 import { addGym, saveGymConfig, useGym, useGyms } from '../lib/gyms';
 import { plateValues } from '../lib/ladder';
@@ -79,6 +81,7 @@ export function GymEditor() {
   const gym = gyms.find((g) => g.id === id);
   const [stepKey, setStepKey] = useState<StepKey | null>(null);
   const [machine, setMachine] = useState<GymMachine | null | false>(false);
+  const [editCode, setEditCode] = useState(false);
   if (!gym) return <div className="page no-tabs"><Nav back title="Gym" /></div>;
   const cfg = gym.config;
   const u = uLabel(cfg.unit);
@@ -128,6 +131,18 @@ export function GymEditor() {
           <span className="val">{cfg.unit === 'kg' ? 'Kilograms' : 'Pounds'}</span>
         </button>
       </div>
+
+      <div className="group-label">Check-in Code</div>
+      <div className="list">
+        <button className="list-row" onClick={() => setEditCode(true)}>
+          <Icon name="qr" />
+          <div className="grow t" style={{ fontSize: 16 }}>
+            {cfg.checkIn ? 'Membership code' : 'Add your membership code'}
+          </div>
+          <span className="val">{cfg.checkIn ? CHECKIN_FORMAT[cfg.checkIn.format].label : 'Add'}</span>
+        </button>
+      </div>
+      <CheckInEditor gym={gym} open={editCode} onClose={() => setEditCode(false)} />
 
       <div className="group-label">Barbell</div>
       <div className="list">

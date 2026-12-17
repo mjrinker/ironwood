@@ -215,6 +215,14 @@ export interface GymConfig {
   machines: GymMachine[];
   /** The machine last used for each exercise (exercise id → machine id). */
   machineFor: Record<string, string>;
+  /** The membership code scanned at the door. */
+  checkIn?: CheckInCode;
+}
+
+export type CheckInFormat = 'qrcode' | 'code128' | 'code39' | 'ean13' | 'upca' | 'interleaved2of5' | 'rationalizedCodabar' | 'pdf417' | 'azteccode' | 'datamatrix';
+export interface CheckInCode {
+  value: string;
+  format: CheckInFormat;
 }
 
 /** A supplement saved for quick picking (My Supplements). */

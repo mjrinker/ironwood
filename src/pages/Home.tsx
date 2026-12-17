@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CheckInSheet } from '../components/CheckIn';
 import { Icon } from '../components/Icon';
 import { WorkoutCard } from '../components/WorkoutCard';
 import { fmtDuration, fmtVolume } from '../lib/format';
@@ -16,6 +17,7 @@ export function Home() {
   const settings = useSettings();
   const active = useActive((s) => s.workout);
   const [limit, setLimit] = useState(15);
+  const [checkIn, setCheckIn] = useState(false);
 
   const week = useMemo(() => {
     const from = startOfWeek(Date.now(), settings.weekStartsMonday);
@@ -38,10 +40,14 @@ export function Home() {
         <button className="nav-btn" onClick={() => nav('/search')} aria-label="Search workouts">
           <Icon name="search" />
         </button>
+        <button className="nav-btn" onClick={() => setCheckIn(true)} aria-label="Gym check-in code">
+          <Icon name="qr" />
+        </button>
         <button className="nav-btn" onClick={() => nav('/profile/calendar')} aria-label="Calendar">
           <Icon name="calendar" />
         </button>
       </div>
+      <CheckInSheet open={checkIn} onClose={() => setCheckIn(false)} />
 
       {loaded && workouts.length > 0 && (
         <div className="kv" style={{ padding: '0 16px 14px', borderBottom: '8px solid var(--bg-2)', margin: 0 }}>
