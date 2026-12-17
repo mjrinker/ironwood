@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ExerciseEditor, RestPicker } from '../components/ExerciseEditor';
 import { Icon } from '../components/Icon';
-import { ask, Sheet } from '../components/ui';
+import { ask, NumInput, Sheet } from '../components/ui';
 import { keepAwake } from '../lib/device';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { useExerciseMap, useTick, useWorkouts } from '../lib/hooks';
@@ -11,15 +11,17 @@ import { workoutSetCount, workoutVolume } from '../lib/stats';
 import { restAfter } from '../lib/rest';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
+import { toLocalInput } from './SaveWorkout';
 
 export function ActiveWorkout() {
   const nav = useNavigate();
-  const { workout, setExercises, discard, startRest, rest, askEffort } = useActive();
+  const { workout, setExercises, discard, startRest, rest, askEffort, patch } = useActive();
   const askEffortOn = useSettings((x) => x.askEffort);
   const settings = useSettings();
   const history = useWorkouts();
   const exMap = useExerciseMap();
   const [timerSheet, setTimerSheet] = useState(false);
+  const [startSheet, setStartSheet] = useState(false);
   useTick(1000, !!workout);
 
   useEffect(() => {
@@ -106,10 +108,10 @@ export function ActiveWorkout() {
       </header>
 
       <div className="stats-strip sticky">
-        <div>
+        <button className="stat-btn" onClick={() => setStartSheet(true)} aria-label="Change start time or duration">
           <div className="k">Duration</div>
           <div className="v accent">{fmtDuration(elapsed, true)}</div>
-        </div>
+        </button>
         <div>
           <div className="k">Volume</div>
           <div className="v">{fmtVolume(volume, settings.weightUnit)}</div>
@@ -153,6 +155,7 @@ export function ActiveWorkout() {
         </button>
       </div>
 
+      {startSheet && <StartTimeSheet start={workout.start} onSave={(start) => patch({ start })} onClose={() => setStartSheet(false)} />}
       <Sheet open={timerSheet} onClose={() => setTimerSheet(false)} title="Rest Timer">
         <div className="sheet-sub">Start a one-off countdown.</div>
         <RestPicker
@@ -164,5 +167,62 @@ export function ActiveWorkout() {
         />
       </Sheet>
     </div>
+  );
+}
+
+/** Change when the workout started, either directly or by its duration so far; each follows the other. */
+function StartTimeSheet({ start, onSave, onClose }: { start: number; onSave: (start: number) => void; onClose: () => void }) {
+  const [at, setAt] = useState(start);
+  useTick(1000, true);
+  const now = Date.now();
+  const total = Math.max(0, Math.floor((now - at) / 60000));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const setDur = (hours: number, mins: number) => setAt(Date.now() - (Math.max(0, hours) * 60 + Math.max(0, mins)) * 60000);
+  const future = at > now;
+  return (
+    <Sheet open onClose={onClose} title="Start Time">
+      <div className="list">
+        <label className="list-row">
+          <div className="grow t">Started</div>
+          <input
+            type="datetime-local"
+            className="when-input"
+            value={toLocalInput(at)}
+            max={toLocalInput(now)}
+            onChange={(e) => e.target.value && setAt(new Date(e.target.value).getTime())}
+          />
+        </label>
+        <div className="list-row">
+          <div className="grow t">Duration</div>
+          <div className="dur-in">
+            <NumInput value={h} decimals={false} onChange={(v) => setDur(v ?? 0, m)} />
+            <span>h</span>
+            <NumInput value={m} decimals={false} onChange={(v) => setDur(h, v ?? 0)} />
+            <span>min</span>
+          </div>
+        </div>
+      </div>
+      <div className="chips" style={{ justifyContent: 'center', marginTop: 12 }}>
+        {[-15, -5, 5, 15].map((d) => (
+          <button key={d} className="chip" onClick={() => setAt((a) => Math.min(Date.now(), a - d * 60000))}>
+            {d > 0 ? `+${d}` : `−${-d}`} min
+          </button>
+        ))}
+      </div>
+      {future && <p className="pad faint" style={{ fontSize: 13, textAlign: 'center' }}>The start can't be in the future.</p>}
+      <div className="pad" style={{ paddingTop: 12 }}>
+        <button
+          className="btn primary"
+          disabled={future}
+          onClick={() => {
+            onSave(at);
+            onClose();
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </Sheet>
   );
 }

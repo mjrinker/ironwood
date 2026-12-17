@@ -620,6 +620,27 @@ textarea.field {
   z-index: 15;
   background: var(--bg);
 }
+.stats-strip .stat-btn {
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.when-input {
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 15px;
+  text-align: right;
+}
+.dur-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+.dur-in input {
+  width: 52px;
+}
 .stats-strip .k {
   font-size: 12px;
   color: var(--text-2);
