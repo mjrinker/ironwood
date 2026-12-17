@@ -130,3 +130,38 @@ export function normalRange<T extends Pick<WSet, 'reps' | 'repsMax'>>(s: T): T {
   const { repsMax: _m, ...rest } = s;
   return (lo === hi ? { ...rest, reps: lo } : { ...rest, reps: lo, repsMax: hi }) as T;
 }
+
+/**
+ * A rep range for a fixed count, starting at the count so you build up from where you are:
+ * two reps of room at low counts, about a quarter more past 8 (5→5–7, 8→8–10, 12→12–15, 20→20–25).
+ */
+export function suggestRange(reps: number): { reps: number; repsMax: number } {
+  const n = Math.max(1, Math.round(reps));
+  return { reps: n, repsMax: n + Math.max(2, Math.floor(n / 4)) };
+}
+
+/** A working set with one rep count and no range. */
+const isFixed = (s: WSet) => isWorking(s) && s.reps != null && s.reps > 0 && (s.repsMax == null || s.repsMax === s.reps);
+
+/** Exercises in a list that progression could move but whose working sets are a single rep count. */
+export function fixedCountExercises(list: WorkoutExercise[], exOf: (id: string) => Pick<Exercise, 'type'> | undefined): WorkoutExercise[] {
+  return list.filter((we) => progressable(exOf(we.exerciseId)) && we.sets.some(isFixed));
+}
+
+/** Turn an exercise's fixed-count working sets into ranges (sets already on a range are left alone). */
+export function withRanges(we: WorkoutExercise): WorkoutExercise {
+  return { ...we, sets: we.sets.map((s) => (isFixed(s) ? { ...s, ...suggestRange(s.reps!) } : s)) };
+}
+
+/** "3 × 8 → 8–10" or "10, 8, 6 → 10–12, 8–10, 6–8": the working sets before and after. */
+export function rangeChange(we: WorkoutExercise): { from: string; to: string } {
+  const counted = (s: WSet) => isWorking(s) && s.reps != null;
+  const before = we.sets.filter(counted);
+  const after = withRanges(we).sets.filter(counted);
+  const fmt = (s: WSet) => (s.repsMax != null && s.repsMax !== s.reps ? `${s.reps}–${s.repsMax}` : `${s.reps}`);
+  const join = (sets: WSet[]) => {
+    const parts = sets.map(fmt);
+    return parts.length > 1 && parts.every((p) => p === parts[0]) ? `${parts.length} × ${parts[0]}` : parts.join(', ');
+  };
+  return { from: join(before), to: join(after) };
+}

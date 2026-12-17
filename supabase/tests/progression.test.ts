@@ -58,3 +58,25 @@ ok(t?.nextIndex === 1 && lb(t.weight) === 130 && t.min === 8, '6 reps under 8: n
 ok(dropTip([{ ...live[0], reps: 8 }, live[1]], 0, bench, 'lbs') === undefined, 'in range: no tip');
 ok(dropTip([live[0], { ...live[1], weight: kg(120) }], 0, bench, 'lbs') === undefined, 'next weight already typed: no tip');
 ok(dropTip([live[0]], 0, bench, 'lbs') === undefined, 'last set: no tip');
+
+// Fixed rep counts → ranges when progression is switched on.
+{
+  const { suggestRange, fixedCountExercises, withRanges, rangeChange } = await import('../../src/lib/progression.ts');
+  const r = (n: number) => { const x = suggestRange(n); return `${x.reps}-${x.repsMax}`; };
+  ok([1, 3, 5, 6, 8, 10, 12, 15, 20].map(r).join(' ') === '1-3 3-5 5-7 6-8 8-10 10-12 12-15 15-18 20-25', `suggested ranges: ${[1, 3, 5, 6, 8, 10, 12, 15, 20].map(r).join(' ')}`);
+  const mk = (exerciseId: string, sets: Partial<WSet>[]): WorkoutExercise => ({ id: id(), exerciseId, notes: '', restSec: 90, supersetId: null, sets: sets.map((s) => ({ id: id(), type: 'normal', done: false, ...s }) as WSet) });
+  const fixed = mk('bench', [{ type: 'warmup', reps: 12 }, { reps: 8 }, { reps: 8 }, { reps: 8 }]);
+  const pyramid = mk('row', [{ reps: 10 }, { reps: 8 }, { reps: 6 }, {}]);
+  const ranged = mk('squat', [{ reps: 6, repsMax: 10 }]);
+  const plank = mk('plank', [{ duration: 60 }]);
+  const pushup = mk('pushup', [{ reps: 15 }]);
+  const types: Record<string, string> = { bench: 'weight_reps', row: 'weight_reps', squat: 'weight_reps', plank: 'duration', pushup: 'reps_only' };
+  const found = fixedCountExercises([fixed, pyramid, ranged, plank, pushup], (x) => ({ type: types[x] as 'weight_reps' }));
+  ok(found.map((w) => w.exerciseId).join() === 'bench,row', `fixed-count exercises: ${found.map((w) => w.exerciseId).join()}`);
+  const conv = withRanges(fixed);
+  ok(conv.sets[0].repsMax == null && conv.sets[0].reps === 12, 'warm-up left alone');
+  ok(conv.sets.slice(1).every((s) => s.reps === 8 && s.repsMax === 10), 'working sets 8 → 8–10');
+  ok(JSON.stringify(rangeChange(fixed)) === JSON.stringify({ from: '3 × 8', to: '3 × 8–10' }), `summary: ${JSON.stringify(rangeChange(fixed))}`);
+  ok(rangeChange(pyramid).to === '10–12, 8–10, 6–8', `pyramid: ${rangeChange(pyramid).to}`);
+  ok(withRanges(ranged).sets[0].repsMax === 10, 'existing range kept');
+}

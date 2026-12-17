@@ -8,7 +8,9 @@ import { db, uid } from '../db';
 import { useExerciseMap } from '../lib/hooks';
 import { conversionChanges, planConversion } from '../lib/convert';
 import { freshIds } from '../lib/ops';
-import { changedWeeks, clampVariants, currentWeek, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS } from '../lib/program';
+import { changedWeeks, clampVariants, compress, currentWeek, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS, weekLists } from '../lib/program';
+import { fixedCountExercises, rangeChange, withRanges } from '../lib/progression';
+import { RangeOffer, type RangeItem } from '../components/RangeOffer';
 import { startWorkout } from '../lib/start';
 import { useActive } from '../store/active';
 import type { Folder, Routine } from '../types';
@@ -24,6 +26,36 @@ export function WorkoutTab() {
   const archived = allFolders.filter((f) => f.archivedAt);
   const [showArchived, setShowArchived] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [rangeOffer, setRangeOffer] = useState<{ folder: Folder & { weeks: number }; items: RangeItem[] } | null>(null);
+
+  /** Program progression just went on: find exercises (any routine, any week) on a single rep count. */
+  const offerRanges = async (f: Folder & { weeks: number }) => {
+    const inProgram = await db.routines.where('folderId').equals(f.id).sortBy('order');
+    const items: RangeItem[] = [];
+    for (const r of inProgram) {
+      const seen = new Set<string>();
+      for (const list of weekLists(r, f.weeks)) {
+        for (const we of fixedCountExercises(list, (x) => exMap.get(x))) {
+          if (seen.has(we.exerciseId)) continue;
+          seen.add(we.exerciseId);
+          items.push({ key: `${r.id}:${we.exerciseId}`, name: exMap.get(we.exerciseId)?.name ?? 'Exercise', where: r.name, ...rangeChange(we) });
+        }
+      }
+    }
+    if (items.length) setRangeOffer({ folder: f, items });
+  };
+  const applyRanges = async (f: Folder & { weeks: number }, keys: string[]) => {
+    const pick = new Set(keys);
+    const inProgram = await db.routines.where('folderId').equals(f.id).toArray();
+    await db.transaction('rw', db.routines, async () => {
+      for (const r of inProgram) {
+        if (!keys.some((k) => k.startsWith(r.id + ':'))) continue;
+        const lists = weekLists(r, f.weeks).map((l) => l.map((we) => (pick.has(`${r.id}:${we.exerciseId}`) ? withRanges(we) : we)));
+        await db.routines.update(r.id, { ...compress(lists), updatedAt: Date.now() });
+      }
+    });
+    toast(`Rep ranges set for ${keys.length} exercise${keys.length === 1 ? '' : 's'}`);
+  };
 
   const newFolder = async () => {
     const name = prompt('Folder name');
@@ -122,6 +154,7 @@ export function WorkoutTab() {
               const on = !f.progression;
               await db.folders.update(f.id, { progression: on });
               toast(on ? `Progressive overload on for ${f.name}` : `Progressive overload off for ${f.name}`);
+              if (on) await offerRanges(f);
             },
           },
           {
@@ -401,6 +434,17 @@ export function WorkoutTab() {
           </button>
         </div>
       </Sheet>
+      {rangeOffer && (
+        <RangeOffer
+          items={rangeOffer.items}
+          onClose={() => setRangeOffer(null)}
+          onApply={(keys) => {
+            const f = rangeOffer.folder;
+            setRangeOffer(null);
+            void applyRanges(f, keys);
+          }}
+        />
+      )}
     </div>
   );
 }
