@@ -613,6 +613,13 @@ textarea.field {
   padding: 12px 16px;
   border-bottom: 0.5px solid var(--line);
 }
+/* Stays in view under the nav bar while you scroll the workout. */
+.stats-strip.sticky {
+  position: sticky;
+  top: calc(var(--nav-h) + var(--safe-top));
+  z-index: 15;
+  background: var(--bg);
+}
 .stats-strip .k {
   font-size: 12px;
   color: var(--text-2);
