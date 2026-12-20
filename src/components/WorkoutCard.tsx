@@ -28,7 +28,14 @@ export function WorkoutCard({ w, exMap, prs }: { w: Workout; exMap: Map<string, 
           <div className="d">{fmtRelative(w.start)}</div>
         </div>
       </div>
-      <h3>{w.name}</h3>
+      {w.programWeek ? (
+        <div className="title-row">
+          <h3>{w.name}</h3>
+          <span className="week-tag">Week {w.programWeek}</span>
+        </div>
+      ) : (
+        <h3>{w.name}</h3>
+      )}
       <div className="kv">
         <div>
           <div className="k">Time</div>

@@ -145,3 +145,30 @@ export function weekComplete(routineIds: string[], workouts: Workout[], week: nu
   }
   return done.size === ids.size;
 }
+
+/** The week a routine in a program starts on next: its own, or the program's. */
+export function routineWeek(r: Pick<Routine, 'currentWeek'>, f: Folder & { weeks: number }): number {
+  return Math.min(Math.max(1, r.currentWeek ?? currentWeek(f)), f.weeks);
+}
+
+/** The week a program is on as a whole: the furthest-behind routine's week. */
+export function programWeek(f: Folder & { weeks: number }, routines: Pick<Routine, 'currentWeek'>[]): number {
+  return routines.length ? Math.min(...routines.map((r) => routineWeek(r, f))) : currentWeek(f);
+}
+
+/**
+ * Routines with no week of their own yet (programs from before routines moved on their own):
+ * the program's week, or the week after it for routines already done for it. A routine counts
+ * as done for the week when its latest workout was logged for that week.
+ */
+export function startingWeeks(f: Folder & { weeks: number }, routines: Routine[], workouts: Workout[]): Map<string, number> {
+  const week = currentWeek(f);
+  const latest = new Map<string, Workout>();
+  for (const w of workouts) if (w.routineId && (latest.get(w.routineId)?.start ?? -Infinity) < w.start) latest.set(w.routineId, w);
+  const out = new Map<string, number>();
+  for (const r of routines) {
+    if (r.currentWeek != null) continue;
+    out.set(r.id, latest.get(r.id)?.programWeek === week ? Math.min(week + 1, f.weeks) : week);
+  }
+  return out;
+}

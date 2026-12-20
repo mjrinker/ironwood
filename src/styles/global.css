@@ -2909,3 +2909,29 @@ textarea.field.mono {
   font-size: 16px;
   color: var(--text);
 }
+
+/* A routine's own week in a program, and the week a logged workout was for. */
+.routine-card .week-pill {
+  background: var(--bg-3);
+  margin-top: -1px;
+}
+.feed-card .title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.feed-card .title-row h3 {
+  margin: 0;
+  min-width: 0;
+}
+.week-tag {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}

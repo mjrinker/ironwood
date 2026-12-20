@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { IntakeEditor } from '../components/IntakeEditor';
-import { DurationInput, Nav, toast, Toggle } from '../components/ui';
+import { DurationInput, Nav, Toggle } from '../components/ui';
 import { db, isUuid, uid } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { syncWorkoutToHealth } from '../lib/health';
 import { useExerciseMap } from '../lib/hooks';
 import { cloneExercises, completedOnly } from '../lib/ops';
-import { compress, currentWeek, isProgram, signature, weekComplete, weekLists } from '../lib/program';
+import { advanceProgram } from '../lib/programProgress';
+import { compress, isProgram, signature, weekLists } from '../lib/program';
 import { workoutSetCount, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
@@ -73,16 +74,7 @@ export function SaveWorkout() {
         await db.routines.update(routine.id, { exercises: values, updatedAt: Date.now() });
       }
     }
-    if (program && w.programWeek === currentWeek(program)) {
-      const inProgram = await db.routines.where('folderId').equals(program.id).primaryKeys();
-      const recent = await db.workouts.where('routineId').anyOf(inProgram).toArray();
-      if (weekComplete(inProgram, recent, w.programWeek)) {
-        if (w.programWeek < program.weeks) {
-          await db.folders.update(program.id, { currentWeek: w.programWeek + 1 });
-          toast(`Week ${w.programWeek} done. On to week ${w.programWeek + 1}!`);
-        } else toast(`${program.name} complete!`);
-      }
-    }
+    if (program && routine) await advanceProgram(program, routine.id, w);
     saved.current = true;
     discard();
     nav(`/workout/${w.id}?new=1`, { replace: true });

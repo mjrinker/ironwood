@@ -276,6 +276,8 @@ type Routine {
   folder's \`progression\` turns it on for all its routines.
   """
   progression: Boolean!
+  "In a program: the week this routine starts on next (each routine moves on by itself). Null: the folder's currentWeek."
+  currentWeek: Int
   """
   Sets here are targets. Without \`week\`, the routine's usual list (week 1 of a program);
   with it, the list for that program week.

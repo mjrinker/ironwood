@@ -141,6 +141,16 @@ same(mBack, measurement, 'measurement survives the round trip');
   await db.query('select private.save_routine_as($1, $2)', [U, { id: r3.id, name: 'Ranges (API)', folder_id: f.id, exercises: routineOut(r3).exercises }]);
   const kept = (await db.query<{ progression: boolean }>('select progression from routines where id = $1', [r3.id])).rows[0];
   ok(kept.progression === true, 'a save without progression keeps it');
+  // A routine's own program week: round trip, and an API save that doesn't mention it keeps it.
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
+  const wk = { ...r3, currentWeek: 3, updatedAt: 0 };
+  await db.query('select sync_push($1)', [{ routines: [routineOut(wk)] }]);
+  const wkBack = routineIn(await nested('routines', 'routine_exercises', 'routine_sets', 'routine_id', 'routine_exercise_id', r3.id));
+  ok(wkBack.currentWeek === 3, "a routine's own program week survives the round trip");
+  await db.exec('reset role');
+  await db.query('select private.save_routine_as($1, $2)', [U, { id: r3.id, name: 'Ranges (API)', folder_id: f.id, exercises: routineOut(r3).exercises }]);
+  const keptWeek = (await db.query<{ current_week: number }>('select current_week from routines where id = $1', [r3.id])).rows[0];
+  ok(keptWeek.current_week === 3, 'a save without current_week keeps it');
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${U}', false);`);
   const back12 = { ...r3, id: id(), exercises: [{ ...r3.exercises[0], id: id(), sets: [{ id: id(), type: 'normal' as const, reps: 12, repsMax: 8, done: false }, { id: id(), type: 'normal' as const, reps: 10, repsMax: 10, done: false }] }] };
   await db.query('select sync_push($1)', [{ routines: [routineOut(back12)] }]);

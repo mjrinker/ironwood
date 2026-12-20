@@ -6,7 +6,7 @@ import { ask, toast, Toggle } from '../components/ui';
 import { db, uid } from '../db';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { cloneExercises } from '../lib/ops';
-import { applyWeekEdit, currentWeek, exercisesForWeek, fmtWeeks, isProgram, laterChanges, signature, weekLists, type EditScope } from '../lib/program';
+import { applyWeekEdit, routineWeek, exercisesForWeek, fmtWeeks, isProgram, laterChanges, signature, weekLists, type EditScope } from '../lib/program';
 import { fixedCountExercises, movementOf, normalRange, rangeChange, withRanges } from '../lib/progression';
 import { RangeOffer, type RangeItem } from '../components/RangeOffer';
 import type { Folder, Routine, WorkoutExercise } from '../types';
@@ -42,7 +42,7 @@ export function RoutineEditor() {
         if (r) {
           const f = r.folderId ? await db.folders.get(r.folderId) : undefined;
           const p = isProgram(f) ? f : null;
-          const w = p ? currentWeek(p) : 1;
+          const w = p ? routineWeek(r, p) : 1;
           setRoutine(r);
           setProgram(p);
           setName(r.name);

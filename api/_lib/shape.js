@@ -134,6 +134,7 @@ export function routineOut(r, load) {
     folder: () => (r.folder_id ? load.folder(r.folder_id) : null),
     index: r.position ?? 0,
     progression: !!r.progression,
+    currentWeek: r.current_week ?? null,
     exercises: (/** @type {{ week?: number | null }} */ { week }) => {
       const v = week == null ? null : (r.variants ?? []).find((/** @type {Obj} */ x) => week >= x.from_week && week <= x.to_week);
       return exercisesOut(v ? v.exercises : r.exercises);

@@ -141,6 +141,8 @@ export interface Routine {
   variants?: RoutineVariant[];
   /** Progressive overload: raise or lower working weights from the last time, by rep range. */
   progression?: boolean;
+  /** In a program: the week this routine starts on next. Unset: the program's week. */
+  currentWeek?: number | null;
   createdAt: number;
   updatedAt: number;
   /** Sync bookkeeping, local only. */
