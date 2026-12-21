@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ExerciseEditor, RestPicker } from '../components/ExerciseEditor';
 import { Icon } from '../components/Icon';
-import { ask, DurationInput, Sheet } from '../components/ui';
+import { ask, DurationInput, Sheet, toast } from '../components/ui';
 import { keepAwake } from '../lib/device';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { useExerciseMap, useTick, useWorkouts } from '../lib/hooks';
@@ -103,6 +103,18 @@ export function ActiveWorkout() {
         </div>
         <div className="nav-title">Log Workout</div>
         <div className="nav-r">
+          <button
+            className={'nav-btn' + (settings.nextSetOnly ? ' on' : '')}
+            onClick={() => {
+              const on = !settings.nextSetOnly;
+              settings.set({ nextSetOnly: on });
+              toast(on ? 'Showing the next set only' : 'Showing all sets');
+            }}
+            aria-label="Show only the next set"
+            aria-pressed={settings.nextSetOnly}
+          >
+            <Icon name="list" size={23} />
+          </button>
           <button className="nav-btn" onClick={() => setTimerSheet(true)} aria-label="Rest timer">
             <Icon name="timer" size={23} />
           </button>

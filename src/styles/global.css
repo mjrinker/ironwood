@@ -901,6 +901,61 @@ textarea.field {
   width: calc(100% - 32px);
 }
 
+/* ---- show only the next set */
+.nav-btn.on {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.set-one {
+  animation: set-in 0.28s ease-out;
+}
+.set-one.leaving {
+  animation: set-out 0.25s ease-in forwards;
+}
+@keyframes set-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes set-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-one,
+  .set-one.leaving {
+    animation: none;
+  }
+}
+.sets-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px 4px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  animation: set-in 0.28s ease-out;
+}
+.sets-done svg {
+  color: var(--accent-text);
+}
+.sets-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 16px 2px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* ---------- rest timer bar ---------- */
 
 .rest-bar {

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fieldsFor, weightHeader, type Field } from '../lib/fields';
 import { fmtClock, fmtRest, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
@@ -25,6 +25,10 @@ type Updater = (fn: (list: WorkoutExercise[]) => WorkoutExercise[]) => void;
 
 export const SS_COLORS = ['#8b6cf0', '#e9a23b', '#26a69a', '#e5689a', '#4f9cf0'];
 
+/** How long a logged set stays ticked before it goes, and how long it takes to go, in next-set mode. */
+const SET_HOLD_MS = 450;
+const SET_OUT_MS = 250;
+
 const REST_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 135, 150, 165, 180, 210, 240, 270, 300, 360, 420, 480, 540, 600];
 
 export function ExerciseEditor({
@@ -49,6 +53,15 @@ export function ExerciseEditor({
   const [picker, setPicker] = useState<{ kind: 'add' } | { kind: 'replace'; id: string } | null>(null);
   const [restFor, setRestFor] = useState<string | null>(null);
   const [reorder, setReorder] = useState(false);
+  // "Show only the next set": exercises opened to show all their sets, for this workout.
+  const nextOnly = mode === 'log' && settings.nextSetOnly;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   const mapEx = (id: string, fn: (we: WorkoutExercise) => WorkoutExercise) => update((list) => list.map((we) => (we.id === id ? fn(we) : we)));
 
@@ -145,6 +158,8 @@ export function ExerciseEditor({
                 ex={ex}
                 mode={mode}
                 midSs={midSuperset(we, exercises)}
+                nextOnly={nextOnly ? !expanded.has(we.id) : undefined}
+                onToggleAll={() => toggleExpanded(we.id)}
                 history={history}
                 before={before}
                 onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
@@ -311,6 +326,8 @@ function SetTable({
   onChange,
   onCompleted,
   midSs = false,
+  nextOnly,
+  onToggleAll,
 }: {
   we: WorkoutExercise;
   ex: Exercise;
@@ -321,8 +338,36 @@ function SetTable({
   before: number;
   onChange: (sets: WSet[]) => void;
   onCompleted: (sets: WSet[], index: number) => void;
+  /** Show only the next set to do (true), all sets of an exercise opened in that mode (false), or all sets (undefined). */
+  nextOnly?: boolean;
+  onToggleAll?: () => void;
 }) {
   const settings = useSettings();
+  const focus = !!nextOnly;
+  // The set on show in next-set mode. A logged set stays a moment, ticked, then leaves and the next comes in.
+  const nextId = we.sets.find((s) => !s.done)?.id ?? null;
+  const [shown, setShown] = useState(nextId);
+  const [leaving, setLeaving] = useState(false);
+  const shownDone = we.sets.find((s) => s.id === shown)?.done ?? false;
+  useEffect(() => {
+    if (!focus || shown === nextId) return;
+    if (!shownDone) return setShown(nextId);
+    const out = setTimeout(() => setLeaving(true), SET_HOLD_MS);
+    const swap = setTimeout(() => {
+      setLeaving(false);
+      setShown(nextId);
+    }, SET_HOLD_MS + SET_OUT_MS);
+    return () => {
+      clearTimeout(out);
+      clearTimeout(swap);
+      setLeaving(false);
+    };
+  }, [focus, nextId, shown, shownDone]);
+  // Switching to next-set mode (or closing an exercise) shows the next set straight away.
+  useEffect(() => {
+    if (focus) setShown(nextId);
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const doneCount = we.sets.filter((s) => s.done).length;
   const fields = fieldsFor(ex.type);
   const showCheck = mode !== 'routine';
   const [restIdx, setRestIdx] = useState<number | null>(null);
@@ -566,10 +611,11 @@ function SetTable({
         )}
       </div>
       {we.sets.map((s, i) => {
+        if (focus && s.id !== shown) return null;
         const p = matchPrevious(prev, we.sets, i);
         const isPR = bests && s.done && s.type !== 'warmup' && bests.some(([k, v]) => setMetric(s, k) > v);
         return (
-          <Fragment key={s.id}>
+          <div key={s.id} className={focus ? 'set-one' + (leaving ? ' leaving' : '') : undefined}>
           <SwipeRow onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
             <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
               <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
@@ -666,9 +712,20 @@ function SetTable({
               {s.rest ? `${fmtRest(s.rest)} rest` : 'No rest'}
             </button>
           )}
-          </Fragment>
+          </div>
         );
       })}
+      {focus && shown == null && we.sets.length > 0 && (
+        <div className="sets-done">
+          <Icon name="check" size={16} stroke={2.6} /> All {we.sets.length} sets done
+        </div>
+      )}
+      {nextOnly !== undefined && we.sets.length > 1 && (
+        <button className="sets-toggle" onClick={onToggleAll}>
+          {focus ? `Show all ${we.sets.length} sets${doneCount ? ` · ${doneCount} done` : ''}` : 'Show next set only'}
+          <Icon name={focus ? 'down' : 'up'} size={15} stroke={2.4} />
+        </button>
+      )}
       <Sheet open={loadIdx != null} onClose={() => setLoadIdx(null)} title="Weight Rule">
         {loadIdx != null && (
           <LoadPicker value={ruleOf(we.sets[loadIdx])} unit={settings.weightUnit} first={loadIdx === 0} onPick={(r) => setLoad(loadIdx, r)} />

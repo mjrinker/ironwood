@@ -46,6 +46,8 @@ export interface Settings {
   askEffort: boolean;
   weekStartsMonday: boolean;
   showRpe: boolean;
+  /** During a workout, show each exercise's next set only (the rest are a tap away). */
+  nextSetOnly: boolean;
   /** Ask about supplements and water when saving a workout. */
   askIntake: boolean;
   /** Apple Health via Shortcuts */
@@ -85,6 +87,7 @@ export const useSettings = create<Settings>()(
       askEffort: true,
       weekStartsMonday: true,
       showRpe: false,
+      nextSetOnly: false,
       askIntake: true,
       waterBottles: null,
       healthEnabled: false,

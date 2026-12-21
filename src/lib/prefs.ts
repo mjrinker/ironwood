@@ -20,6 +20,7 @@ export const SYNCED_PREFS = [
   'askEffort',
   'weekStartsMonday',
   'showRpe',
+  'nextSetOnly',
   'askIntake',
   'waterBottles',
   'increments',
@@ -71,7 +72,7 @@ export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
   if (typeof p.bgDark === 'string' && /^[a-z]{1,20}$/.test(p.bgDark)) out.bgDark = p.bgDark;
   if (seconds(p.defaultRest)) out.defaultRest = p.defaultRest;
   if (seconds(p.warmupRest)) out.warmupRest = p.warmupRest;
-  for (const k of ['askEffort', 'weekStartsMonday', 'showRpe', 'askIntake', 'healthEnabled', 'healthAutoRun'] as const) {
+  for (const k of ['askEffort', 'weekStartsMonday', 'showRpe', 'nextSetOnly', 'askIntake', 'healthEnabled', 'healthAutoRun'] as const) {
     if (typeof p[k] === 'boolean') out[k] = p[k];
   }
   const inc = increments(p.increments);

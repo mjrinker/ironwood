@@ -100,6 +100,7 @@ export function Settings() {
         {toggleRow('Supplements & Water', s.askIntake, (v) => s.set({ askIntake: v }), 'Log what you took before, during and after when saving a workout')}
         {row('My Supplements', savedCount ? String(savedCount) : '', () => nav('/settings/supplements'))}
         {toggleRow('Ask How Hard Each Set Was', s.askEffort, (v) => s.set({ askEffort: v }), 'Rate sets 1–10; the next set\'s weight adjusts to match')}
+        {toggleRow('Show Only the Next Set', s.nextSetOnly, (v) => s.set({ nextSetOnly: v }), 'In a workout, each exercise shows just the set you\'re on. You can switch this or open an exercise from the workout.')}
         {toggleRow('Keep Screen Awake', s.keepAwake, (v) => s.set({ keepAwake: v }), 'While a workout is open')}
         {toggleRow('Week Starts on Monday', s.weekStartsMonday, (v) => s.set({ weekStartsMonday: v }))}
       </div>
