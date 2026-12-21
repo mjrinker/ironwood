@@ -159,14 +159,59 @@
   width: 21px;
   height: 21px;
 }
+/* The workout in progress, minimised: an accent card above the tab bar, with a live dot. */
 :root[data-ui='new'] .mini-bar {
   bottom: calc(var(--safe-bottom) + 84px);
   width: calc(100% - 32px);
   max-width: 528px;
   border: 0;
   border-radius: 20px;
+  padding: 10px 10px 10px 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+:root[data-ui='new'] .mini-bar .t {
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+:root[data-ui='new'] .mini-bar .t::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: live 1.6s ease-in-out infinite;
+}
+@keyframes live {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui='new'] .mini-bar .t::before {
+    animation: none;
+  }
+}
+:root[data-ui='new'] .mini-bar .s {
+  color: inherit;
+  opacity: 0.85;
+  font-weight: 600;
+}
+:root[data-ui='new'] .mini-bar .resume {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
   background: var(--g-card);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  color: var(--text);
+  font-weight: 800;
+}
+:root[data-ui='new'] .mini-bar .discard {
+  color: inherit;
+  opacity: 0.85;
+  font-weight: 700;
 }
 
 /* ---- Home */
@@ -460,4 +505,134 @@
 }
 :root[data-ui='new'] .rest-bar .adj {
   background: var(--g-field);
+}
+
+/* ---- Workout tab (new look): start tiles, folders as cards of routine rows */
+:root[data-ui='new'] .tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 16px 18px;
+}
+:root[data-ui='new'] .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 88px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+  font-weight: 800;
+  font-size: 14px;
+  text-align: left;
+}
+:root[data-ui='new'] .tile svg {
+  color: var(--accent-text);
+}
+:root[data-ui='new'] .tile.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:root[data-ui='new'] .tile.main svg {
+  color: inherit;
+}
+:root[data-ui='new'] .folder-card {
+  padding: 6px 0 8px;
+}
+:root[data-ui='new'] .fc-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 16px;
+}
+:root[data-ui='new'] .fc-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 6px 0;
+}
+:root[data-ui='new'] .fc-name .t {
+  font-size: 18px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .fc-name .s {
+  font-size: 13px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .fc-head .week-pill {
+  margin-right: 2px;
+}
+:root[data-ui='new'] .fc-progress {
+  height: 4px;
+  margin: 2px 16px 8px;
+  border-radius: 2px;
+  background: var(--g-soft);
+  overflow: hidden;
+}
+:root[data-ui='new'] .fc-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+:root[data-ui='new'] .fc-empty {
+  padding: 4px 16px 10px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .r-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 8px;
+  padding: 6px 6px 6px 10px;
+}
+:root[data-ui='new'] .r-row + .r-row {
+  border-top: 0.5px solid var(--line);
+}
+:root[data-ui='new'] .r-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 4px 0;
+}
+:root[data-ui='new'] .r-main .t {
+  font-weight: 800;
+  font-size: 16px;
+}
+:root[data-ui='new'] .r-main .s {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-ui='new'] .r-row .week-pill {
+  padding: 4px 9px;
+}
+:root[data-ui='new'] .r-more {
+  width: 36px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .r-play {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-ui='new'] .archived-list .folder-card {
+  opacity: 0.85;
 }

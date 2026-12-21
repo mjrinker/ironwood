@@ -172,3 +172,8 @@ export function startingWeeks(f: Folder & { weeks: number }, routines: Routine[]
   }
   return out;
 }
+
+/** A program's routines in the order to do them: earlier weeks first, then the folder's order. */
+export function inProgramOrder<R extends Pick<Routine, 'order'>>(routines: R[], weekOf: (r: R) => number): R[] {
+  return [...routines].sort((a, b) => weekOf(a) - weekOf(b) || a.order - b.order);
+}

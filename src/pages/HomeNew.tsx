@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { db } from '../db';
 import { fmtDuration, fmtVolume } from '../lib/format';
 import { useExerciseMap, useWorkoutsLoaded } from '../lib/hooks';
-import { exercisesForWeek, isProgram, routineWeek, startingWeeks } from '../lib/program';
+import { exercisesForWeek, inProgramOrder, isProgram, routineWeek, startingWeeks } from '../lib/program';
 import { startWorkout } from '../lib/start';
 import { startOfWeek, workoutRecords, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
@@ -104,8 +104,8 @@ export function HomeNew() {
       ) : next ? (
         <div className="g-card up-next">
           <div className="top">
-            <span className="k">Up next · {next.program.name}</span>
-            <span className="pill">Week {next.week}</span>
+            <span className="k">Up next · {next.folder.name}</span>
+            {next.week && <span className="pill">Week {next.week}</span>}
           </div>
           <div className="name">{next.routine.name}</div>
           {next.list.length > 0 && (
@@ -124,12 +124,12 @@ export function HomeNew() {
                 exercises: next.list,
                 routineId: next.routine.id,
                 programWeek: next.week,
-                progression: !!(next.routine.progression || next.program.progression),
+                progression: !!(next.routine.progression || next.program?.progression),
                 exMap,
               })
             }
           >
-            Start Week {next.week}
+            {next.week ? `Start Week ${next.week}` : 'Start Routine'}
           </button>
         </div>
       ) : (
@@ -224,14 +224,28 @@ export function Ring({ done, of, label, size = 76 }: { done: number; of: number;
   );
 }
 
+/**
+ * The next routine to do: in the folder of the routine done last. In a program, the one at the top
+ * (earliest week; a finished routine moves to the bottom); in a plain folder, the one after the
+ * last one done. With no routine done yet, the first program's top routine.
+ */
 function upNext(folders: Folder[], routines: Routine[], workouts: Workout[]) {
-  for (const f of folders) {
-    if (f.archivedAt || !isProgram(f)) continue;
-    const inside = routines.filter((r) => r.folderId === f.id);
-    if (!inside.length) continue;
-    const routine = inside[0];
-    const week = routine.currentWeek == null ? (startingWeeks(f, [routine], workouts.filter((w) => w.routineId === routine.id)).get(routine.id) ?? routineWeek(routine, f)) : routineWeek(routine, f);
-    return { program: f, routine, week, list: exercisesForWeek(routine, week) };
+  const live = folders.filter((f) => !f.archivedAt);
+  const byId = new Map(routines.map((r) => [r.id, r]));
+  const lastRoutine = workouts.find((w) => w.routineId && byId.get(w.routineId)?.folderId && live.some((f) => f.id === byId.get(w.routineId!)!.folderId));
+  const last = lastRoutine ? byId.get(lastRoutine.routineId!)! : null;
+  const folder = last ? live.find((f) => f.id === last.folderId)! : live.find((f) => isProgram(f) && routines.some((r) => r.folderId === f.id));
+  if (!folder) return null;
+  const inside = routines.filter((r) => r.folderId === folder.id);
+  if (!inside.length) return null;
+  if (isProgram(folder)) {
+    const weeks = startingWeeks(folder, inside, workouts);
+    const weekOf = (r: Routine) => weeks.get(r.id) ?? routineWeek(r, folder);
+    const routine = inProgramOrder(inside, weekOf)[0];
+    const week = weekOf(routine);
+    return { folder, program: folder as Folder & { weeks: number }, routine, week: week as number | null, list: exercisesForWeek(routine, week) };
   }
-  return null;
+  const sorted = [...inside].sort((a, b) => a.order - b.order);
+  const routine = last ? sorted[(sorted.findIndex((r) => r.id === last.id) + 1) % sorted.length] : sorted[0];
+  return { folder, program: null, routine, week: null, list: routine.exercises };
 }

@@ -71,3 +71,8 @@ const R = (id: string, currentWeek?: number) => ({ id, currentWeek }) as Routine
 const start = startingWeeks(P, [R('a'), R('b'), R('c', 1)], [W('a', 1, 1), W('a', 2, 5), W('b', 1, 2)]);
 ok(start.get('a') === 3 && start.get('b') === 2 && !start.has('c'), 'routines already done for the week start on the next; ones with a week keep it');
 ok(startingWeeks({ ...P, currentWeek: 4 }, [R('a')], [W('a', 4, 9)]).get('a') === 4, 'the last week stays the last week');
+import { inProgramOrder } from '../../src/lib/program.ts';
+{
+  const rs = [{ id: 'a', order: 0, w: 2 }, { id: 'b', order: 1, w: 1 }, { id: 'c', order: 2, w: 1 }];
+  ok(inProgramOrder(rs, (r) => r.w).map((r) => r.id).join() === 'b,c,a', 'routines on a later week go below the rest');
+}

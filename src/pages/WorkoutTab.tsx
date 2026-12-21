@@ -8,13 +8,14 @@ import { db, uid } from '../db';
 import { useExerciseMap } from '../lib/hooks';
 import { conversionChanges, planConversion } from '../lib/convert';
 import { freshIds } from '../lib/ops';
-import { changedWeeks, clampVariants, compress, exercisesForWeek, fmtWeeks, isProgram, MAX_WEEKS, programWeek, routineWeek, startingWeeks, weekLists } from '../lib/program';
+import { changedWeeks, clampVariants, compress, exercisesForWeek, inProgramOrder, fmtWeeks, isProgram, MAX_WEEKS, programWeek, routineWeek, startingWeeks, weekLists } from '../lib/program';
 import { fixedCountExercises, movementOf, rangeChange, withRanges } from '../lib/progression';
 import { RangeOffer, type RangeItem } from '../components/RangeOffer';
 import { startWorkout } from '../lib/start';
 import { useActive } from '../store/active';
 import type { Folder, Routine } from '../types';
 import { downloadPack, packFrom } from '../lib/packs';
+import { useNewLook } from '../lib/look';
 
 export function WorkoutTab() {
   const nav = useNavigate();
@@ -30,6 +31,7 @@ export function WorkoutTab() {
   const weekOf = (r: Routine, f: Folder & { weeks: number }) =>
     r.currentWeek == null ? (startingWeeks(f, [r], unsetWorkouts).get(r.id) ?? routineWeek(r, f)) : routineWeek(r, f);
   const folderWeek = (f: Folder & { weeks: number }) => programWeek(f, routines.filter((r) => r.folderId === f.id).map((r) => ({ currentWeek: weekOf(r, f) })));
+  const newLook = useNewLook();
   const [showArchived, setShowArchived] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [rangeOffer, setRangeOffer] = useState<{ folder: Folder & { weeks: number }; items: RangeItem[] } | null>(null);
@@ -361,8 +363,79 @@ export function WorkoutTab() {
     );
   };
 
-  const folderBlock = (f: Folder) => {
+  // In a program, routines on earlier weeks come first: the one at the top is the next to do.
+  const insideOf = (f: Folder) => {
     const inside = routines.filter((r) => r.folderId === f.id);
+    return isProgram(f) ? inProgramOrder(inside, (r) => weekOf(r, f)) : inside;
+  };
+
+  // New look: each routine is a row in its folder's card, with a play button to start it.
+  const row = (r: Routine, program?: Folder & { weeks: number }) => {
+    const week = program ? weekOf(r, program) : null;
+    const list = exercisesForWeek(r, week);
+    const names = list.map((we) => exMap.get(we.exerciseId)?.name ?? 'Exercise');
+    const start = () => startWorkout(nav, { name: r.name, exercises: list, routineId: r.id, programWeek: week, progression: !!(r.progression || program?.progression), exMap });
+    return (
+      <div className="r-row" key={r.id}>
+        <button className="r-main" onClick={() => nav(`/routine/${r.id}`)}>
+          <span className="t">{r.name}</span>
+          <span className="s">{names.length ? `${names.length} exercise${names.length === 1 ? '' : 's'} · ${names.join(', ')}` : 'No exercises yet'}</span>
+        </button>
+        {program && week && (
+          <button className="week-pill" onClick={() => pickRoutineWeek(r, program)} aria-label={`${r.name} week`}>
+            W{week}
+          </button>
+        )}
+        <button className="nav-btn r-more" onClick={() => routineMenu(r, program)} aria-label="Routine options">
+          <Icon name="more" />
+        </button>
+        <button className="r-play" onClick={start} aria-label={week ? `Start ${r.name}, week ${week}` : `Start ${r.name}`}>
+          <Icon name="play" size={18} />
+        </button>
+      </div>
+    );
+  };
+
+  const folderCard = (f: Folder) => {
+    const inside = insideOf(f);
+    const program = isProgram(f) ? f : undefined;
+    const week = program ? folderWeek(program) : 0;
+    return (
+      <section className="g-card folder-card" key={f.id}>
+        <div className="fc-head">
+          <button className="fc-name" onClick={() => db.folders.update(f.id, { collapsed: !f.collapsed })} aria-expanded={!f.collapsed}>
+            <span className="t">{f.name}</span>
+            <span className="s">
+              {inside.length} routine{inside.length === 1 ? '' : 's'}
+              {program ? ` · Week ${week} of ${program.weeks}` : ''}
+            </span>
+          </button>
+          {program && (
+            <button className="week-pill" onClick={() => pickWeek(program)} aria-label="Current week">
+              Week {week}
+            </button>
+          )}
+          <button className="nav-btn" onClick={() => folderMenu(f)} aria-label="Folder options">
+            <Icon name="more" />
+          </button>
+          <button className="nav-btn" onClick={() => db.folders.update(f.id, { collapsed: !f.collapsed })} aria-label={f.collapsed ? 'Expand' : 'Collapse'}>
+            <Icon name={f.collapsed ? 'down' : 'up'} size={20} />
+          </button>
+        </div>
+        {program && (
+          <div className="fc-progress" aria-hidden>
+            <span style={{ width: `${((week - 1) / program.weeks) * 100}%` }} />
+          </div>
+        )}
+        {!f.collapsed && inside.map((r) => row(r, program))}
+        {!f.collapsed && inside.length === 0 && <div className="fc-empty">Empty. Move a routine here from its ••• menu.</div>}
+      </section>
+    );
+  };
+
+  const folderBlock = (f: Folder) => {
+    if (newLook) return folderCard(f);
+    const inside = insideOf(f);
     return (
       <div key={f.id}>
         <div className="folder-head">
@@ -392,6 +465,107 @@ export function WorkoutTab() {
   };
 
   const loose = routines.filter((r) => !r.folderId || !allFolders.some((f) => f.id === r.folderId));
+
+  const sheets = (
+    <>
+      <Sheet open={reordering} onClose={() => setReordering(false)} title="Reorder Folders">
+        <DragList
+          items={folders}
+          keyOf={(f) => f.id}
+          label={(f) => f.name}
+          onMove={moveFolder}
+          render={(f) => (
+            <div className="reorder-row">
+              <Icon name="folder" size={20} />
+              <span className="grow">{f.name}</span>
+              <span className="muted">{routines.filter((r) => r.folderId === f.id).length}</span>
+            </div>
+          )}
+        />
+        <div className="pad" style={{ paddingTop: 8 }}>
+          <button className="btn primary" onClick={() => setReordering(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
+      {rangeOffer && (
+        <RangeOffer
+          items={rangeOffer.items}
+          onClose={() => setRangeOffer(null)}
+          onApply={(keys) => {
+            const f = rangeOffer.folder;
+            setRangeOffer(null);
+            void applyRanges(f, keys);
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (newLook)
+    return (
+      <div className={'page workout-new' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
+        <div className="home-head">
+          <h1 className="big-title">Workout</h1>
+          <button className="round-btn" onClick={() => nav('/exercises')} aria-label="Exercises">
+            <Icon name="search" size={21} />
+          </button>
+          <button className="round-btn" onClick={newFolder} aria-label="New folder">
+            <Icon name="folder" size={21} />
+          </button>
+        </div>
+        <div className="tiles">
+          <button className="tile main" onClick={() => (active ? nav('/log') : startWorkout(nav))}>
+            <Icon name={active ? 'play' : 'plus'} size={22} />
+            {active ? 'Resume' : 'Empty Workout'}
+          </button>
+          {!active && (
+            <button className="tile" onClick={() => nav('/random')}>
+              <Icon name="shuffle" size={22} />
+              Random
+            </button>
+          )}
+          <button className="tile" onClick={() => nav('/routine/new')}>
+            <Icon name="list" size={22} />
+            New Routine
+          </button>
+        </div>
+
+        {routines.length === 0 && allFolders.length === 0 && (
+          <div className="tip" style={{ marginTop: 20 }}>
+            <b>No routines yet.</b> Build one for each day of your split — Push, Pull, Legs, whatever you run — and start it with one tap.
+          </div>
+        )}
+
+        {folders.map(folderCard)}
+
+        {loose.length > 0 && (
+          <section className="g-card folder-card">
+            <div className="fc-head">
+              <div className="fc-name">
+                <span className="t">My Routines</span>
+                <span className="s">
+                  {loose.length} routine{loose.length === 1 ? '' : 's'}
+                </span>
+              </div>
+            </div>
+            {loose.map((r) => row(r))}
+          </section>
+        )}
+
+        {archived.length > 0 && (
+          <>
+            <button className="folder-head archived-toggle" onClick={() => setShowArchived(!showArchived)} aria-expanded={showArchived}>
+              <Icon name="archive" size={18} />
+              <span className="grow">Archived Folders ({archived.length})</span>
+              <Icon name={showArchived ? 'down' : 'right'} size={18} />
+            </button>
+            {showArchived && <div className="archived-list">{archived.map(folderCard)}</div>}
+          </>
+        )}
+        {sheets}
+      </div>
+    );
 
   return (
     <div className={'page' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
@@ -452,37 +626,7 @@ export function WorkoutTab() {
         </>
       )}
 
-      <Sheet open={reordering} onClose={() => setReordering(false)} title="Reorder Folders">
-        <DragList
-          items={folders}
-          keyOf={(f) => f.id}
-          label={(f) => f.name}
-          onMove={moveFolder}
-          render={(f) => (
-            <div className="reorder-row">
-              <Icon name="folder" size={20} />
-              <span className="grow">{f.name}</span>
-              <span className="muted">{routines.filter((r) => r.folderId === f.id).length}</span>
-            </div>
-          )}
-        />
-        <div className="pad" style={{ paddingTop: 8 }}>
-          <button className="btn primary" onClick={() => setReordering(false)}>
-            Done
-          </button>
-        </div>
-      </Sheet>
-      {rangeOffer && (
-        <RangeOffer
-          items={rangeOffer.items}
-          onClose={() => setRangeOffer(null)}
-          onApply={(keys) => {
-            const f = rangeOffer.folder;
-            setRangeOffer(null);
-            void applyRanges(f, keys);
-          }}
-        />
-      )}
+      {sheets}
     </div>
   );
 }
