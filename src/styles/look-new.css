@@ -641,3 +641,93 @@
 :root[data-ui='new'] .rest-bar .fill {
   background: var(--accent-2);
 }
+
+/* ---- Profile (new look) */
+:root[data-ui='new'] .me-card .me {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+:root[data-ui='new'] .me-card .grow {
+  flex: 1;
+  min-width: 0;
+}
+:root[data-ui='new'] .me-card .name {
+  font-size: 20px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .me-card .sub {
+  font-size: 13px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .me-card .sub a {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+:root[data-ui='new'] .me-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+:root[data-ui='new'] .me-stats > div {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--g-soft-2);
+}
+:root[data-ui='new'] .me-stats .v {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+}
+:root[data-ui='new'] .me-stats .k {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .chart-card {
+  padding: 16px 0 14px;
+}
+:root[data-ui='new'] .chart-card .cc-head {
+  padding: 0 16px;
+}
+:root[data-ui='new'] .chart-card .cc-head .v {
+  font-size: 24px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .chart-card .cc-head .k {
+  font-size: 13px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .chart-card .chart-box {
+  padding: 10px 16px 12px;
+}
+:root[data-ui='new'] .chart-card .chart rect:not([fill='transparent']) {
+  fill: var(--accent-2);
+}
+:root[data-ui='new'] .seg {
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--g-field);
+}
+:root[data-ui='new'] .seg button {
+  border-radius: 999px;
+  font-weight: 700;
+}
+:root[data-ui='new'] .seg button.on {
+  background: var(--g-card);
+}
+:root[data-ui='new'][data-theme='dark'] .seg button.on {
+  background: var(--bg);
+}
+:root[data-ui='new'] .tiles.four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root[data-ui='new'] .tiles.four .tile {
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 14px;
+}

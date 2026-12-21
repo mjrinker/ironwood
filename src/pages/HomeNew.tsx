@@ -172,7 +172,7 @@ export function HomeNew() {
   );
 }
 
-function HistoryCard({ w, records, volume }: { w: Workout; records: number; volume: string }) {
+export function HistoryCard({ w, records, volume }: { w: Workout; records: number; volume: string }) {
   const d = new Date(w.start);
   const today = new Date();
   const date =

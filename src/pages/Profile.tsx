@@ -4,7 +4,9 @@ import { BarChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { UserAvatar, WorkoutCard } from '../components/WorkoutCard';
 import { Seg } from '../components/ui';
-import { fmtDuration, shortMonth, toDisplayWeight } from '../lib/format';
+import { fmtDuration, fmtVolume, shortMonth, toDisplayWeight } from '../lib/format';
+import { useNewLook } from '../lib/look';
+import { HistoryCard } from './HomeNew';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
 import { shiftWeek, startOfWeek, weekStreak, workoutRecords, workoutReps, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
@@ -21,6 +23,7 @@ export function Profile() {
   const [metric, setMetric] = useState<Metric>('duration');
   const [sel, setSel] = useState<number | null>(null);
   const [limit, setLimit] = useState(10);
+  const newLook = useNewLook();
 
   const weeks = useMemo(() => {
     const now = startOfWeek(Date.now(), settings.weekStartsMonday);
@@ -42,6 +45,115 @@ export function Profile() {
   const focusLabel = sel != null ? `Week of ${new Date(focus.start).getDate()} ${shortMonth(new Date(focus.start).getMonth())}` : 'This week';
   const focusValue =
     metric === 'duration' ? fmtDuration(focus.duration * 3600) : metric === 'volume' ? `${Math.round(focus.volume).toLocaleString()} ${settings.weightUnit}` : `${focus.reps} reps`;
+
+  const chart = (
+    <BarChart
+      key={metric}
+      data={weeks.map((w) => {
+        const d = new Date(w.start);
+        return { label: `${d.getDate()} ${shortMonth(d.getMonth())}`, value: w[metric] };
+      })}
+      onSelect={setSel}
+      format={metric === 'duration' ? (h) => (h >= 1 ? `${Math.round(h * 10) / 10}h` : `${Math.round(h * 60)}m`) : undefined}
+    />
+  );
+  const metricSeg = (
+    <Seg
+      value={metric}
+      onChange={(m) => setMetric(m)}
+      options={[
+        ['duration', 'Duration'],
+        ['volume', 'Volume'],
+        ['reps', 'Reps'],
+      ]}
+    />
+  );
+
+  if (newLook) {
+    const total = workouts.reduce((a, w) => a + (w.end - w.start) / 1000, 0);
+    const since = workouts.length ? new Date(workouts[workouts.length - 1].start) : null;
+    return (
+      <div className={'page profile-new' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
+        <div className="home-head">
+          <h1 className="big-title">Profile</h1>
+          <button className="round-btn" onClick={() => nav('/settings')} aria-label="Settings">
+            <Icon name="gear" size={21} />
+          </button>
+        </div>
+
+        <div className="g-card me-card">
+          <div className="me">
+            <UserAvatar size={56} />
+            <div className="grow">
+              <div className="name">{settings.name || 'Your name'}</div>
+              <div className="sub">
+                {since ? `Training since ${since.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}` : (
+                  <Link to="/settings">Set your name in Settings</Link>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="me-stats">
+            <div>
+              <div className="v">{workouts.length}</div>
+              <div className="k">Workouts</div>
+            </div>
+            <div>
+              <div className="v">{streak}</div>
+              <div className="k">Week streak</div>
+            </div>
+            <div>
+              <div className="v">{Math.round(total / 3600)}h</div>
+              <div className="k">Trained</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="g-card chart-card">
+          <div className="cc-head">
+            <div>
+              <div className="v">{focusValue}</div>
+              <div className="k">{focusLabel}</div>
+            </div>
+          </div>
+          <div className="chart-box">{chart}</div>
+          {metricSeg}
+        </div>
+
+        <div className="tiles four">
+          <Link className="tile" to="/profile/stats">
+            <Icon name="chart" size={22} />
+            Statistics
+          </Link>
+          <Link className="tile" to="/exercises">
+            <Icon name="dumbbell" size={22} />
+            Exercises
+          </Link>
+          <Link className="tile" to="/profile/measures">
+            <Icon name="ruler" size={22} />
+            Measures
+          </Link>
+          <Link className="tile" to="/profile/calendar">
+            <Icon name="calendar" size={22} />
+            Calendar
+          </Link>
+        </div>
+
+        <div className="g-section">Workouts</div>
+        {workouts.length === 0 && <div className="muted pad">Nothing logged yet.</div>}
+        {workouts.slice(0, limit).map((w) => (
+          <HistoryCard key={w.id} w={w} records={workoutRecords(w, workouts, exMap).length} volume={fmtVolume(workoutVolume(w, exMap), settings.weightUnit)} />
+        ))}
+        {workouts.length > limit && (
+          <div style={{ padding: 16 }}>
+            <button className="btn secondary" onClick={() => setLimit((l) => l + 20)}>
+              Load more
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={'page' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
