@@ -13,6 +13,7 @@ import { useExerciseMap } from '../lib/hooks';
 import { useSettings, type Theme } from '../store/settings';
 import { useNorthView } from '../lib/north';
 import { AccentSheet, BackgroundSheet } from '../components/AppearancePickers';
+import { useClassicAllowed } from '../lib/look';
 import { accentName, backgroundFor } from '../lib/appearance';
 import { cloudEnabled, saveDisplayName, useSync } from '../lib/sync';
 import { useState } from 'react';
@@ -37,6 +38,7 @@ export function Settings() {
       title,
     );
 
+  const classicAllowed = useClassicAllowed();
   const row = (label: string, value: string, onClick: () => void, icon?: Parameters<typeof Icon>[0]['name']) => (
     <button className="list-row" onClick={onClick}>
       {icon && <Icon name={icon} className="muted" />}
@@ -104,6 +106,7 @@ export function Settings() {
 
       <div className="group-label">Appearance</div>
       <div className="list">
+        {classicAllowed && toggleRow('New Look', s.ui === 'new', (v) => s.set({ ui: v ? 'new' : 'classic', newLookOffered: true }), 'Off goes back to the classic look')}
         {row('Theme', { system: 'System', light: 'Light', dark: 'Dark' }[s.theme], () =>
           choose<Theme>('Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], 'theme'),
         )}

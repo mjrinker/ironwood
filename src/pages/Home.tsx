@@ -9,8 +9,14 @@ import { startWorkout } from '../lib/start';
 import { startOfWeek, workoutRecords, workoutVolume } from '../lib/stats';
 import { useActive } from '../store/active';
 import { useSettings } from '../store/settings';
+import { useClassicAllowed, useNewLook } from '../lib/look';
+import { HomeNew } from './HomeNew';
 
 export function Home() {
+  return useNewLook() ? <HomeNew /> : <HomeClassic />;
+}
+
+function HomeClassic() {
   const nav = useNavigate();
   const { workouts, loaded } = useWorkoutsLoaded();
   const exMap = useExerciseMap();
@@ -18,6 +24,7 @@ export function Home() {
   const active = useActive((s) => s.workout);
   const [limit, setLimit] = useState(15);
   const [checkIn, setCheckIn] = useState(false);
+  const classicAllowed = useClassicAllowed();
 
   const week = useMemo(() => {
     const from = startOfWeek(Date.now(), settings.weekStartsMonday);
@@ -48,6 +55,20 @@ export function Home() {
         </button>
       </div>
       <CheckInSheet open={checkIn} onClose={() => setCheckIn(false)} />
+
+      {classicAllowed && !settings.newLookOffered && (
+        <div className="tip new-look-tip">
+          <b>Ironwood has a new look.</b> Try it now; you can switch back any time in Settings.
+          <div className="row-btns" style={{ padding: 0, marginTop: 10 }}>
+            <button className="btn primary sm" onClick={() => settings.set({ ui: 'new', newLookOffered: true })}>
+              Try the New Look
+            </button>
+            <button className="btn secondary sm" onClick={() => settings.set({ newLookOffered: true })}>
+              Not Now
+            </button>
+          </div>
+        </div>
+      )}
 
       {loaded && workouts.length > 0 && (
         <div className="kv" style={{ padding: '0 16px 14px', borderBottom: '8px solid var(--bg-2)', margin: 0 }}>

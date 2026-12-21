@@ -1,0 +1,463 @@
+/*
+ * The new look (html[data-ui='new']): soft rounded cards on a tinted page, pill buttons, a
+ * floating tab bar. Colors come from the same theme settings as the classic look (accent,
+ * backgrounds, light/dark); only shapes, surfaces and type change.
+ */
+
+:root[data-ui='new'] {
+  --g-page: color-mix(in srgb, var(--bg-2) 70%, var(--bg));
+  --g-card: var(--bg);
+  --g-field: var(--bg-2);
+  --g-soft: color-mix(in srgb, var(--accent) 15%, var(--g-card));
+  --g-ink: var(--text);
+  --g-on-ink: var(--bg);
+  --g-on-ink-2: color-mix(in srgb, var(--bg) 70%, var(--text));
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.05);
+  --tab-h: 76px;
+}
+:root[data-ui='new'][data-theme='dark'] {
+  --g-page: var(--bg);
+  --g-card: var(--bg-2);
+  --g-field: var(--bg-3);
+  --g-ink: var(--bg-3);
+  --g-on-ink: var(--text);
+  --g-on-ink-2: var(--text-2);
+  --g-shadow: none;
+}
+
+:root[data-ui='new'],
+:root[data-ui='new'] body {
+  background: var(--g-page);
+  font-family: 'Manrope Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+:root[data-ui='new'] .nav {
+  background: var(--g-page);
+  border-bottom: 0;
+}
+:root[data-ui='new'] .nav-title {
+  font-weight: 800;
+}
+:root[data-ui='new'] .big-title {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+:root[data-ui='new'] .section-head h2,
+:root[data-ui='new'] .g-section {
+  font-size: 18px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .g-section {
+  margin: 20px 20px 10px;
+}
+
+/* ---- buttons */
+:root[data-ui='new'] .btn {
+  border-radius: 999px;
+  font-weight: 700;
+  height: 46px;
+}
+:root[data-ui='new'] .btn.sm {
+  height: 36px;
+  border-radius: 999px;
+}
+:root[data-ui='new'] .page .btn.secondary,
+:root[data-ui='new'] .page .btn.danger {
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .nav-btn.fill {
+  border-radius: 999px;
+  padding: 0 18px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .round-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- surfaces: lists, cards, tips */
+:root[data-ui='new'] .page > .list {
+  margin: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+  overflow: hidden;
+}
+:root[data-ui='new'] .page > .list > .list-row:last-child {
+  border-bottom: 0;
+}
+:root[data-ui='new'] .page > .list .list-row:active {
+  background: var(--g-field);
+}
+:root[data-ui='new'] .group-label {
+  margin-left: 20px;
+}
+:root[data-ui='new'] .tip {
+  border-radius: 20px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .g-card {
+  display: block;
+  margin: 0 16px 12px;
+  padding: 16px;
+  border-radius: 24px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .sheet {
+  border-radius: 24px 24px 0 0;
+}
+:root[data-ui='new'] .chip {
+  border-radius: 999px;
+}
+:root[data-ui='new'] .week-pill,
+:root[data-ui='new'] .week-tag {
+  background: var(--g-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+/* ---- tab bar: a floating pill; the current tab is a filled pill with its name */
+:root[data-ui='new'] .tabbar {
+  bottom: calc(var(--safe-bottom) + 12px);
+  width: calc(100% - 32px);
+  max-width: 528px;
+  height: 64px;
+  padding: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+:root[data-ui='new'] .tabbar a {
+  height: 52px;
+  border-radius: 999px;
+  color: var(--g-on-ink-2);
+  font-size: 0;
+  gap: 0;
+}
+:root[data-ui='new'] .tabbar a.active {
+  flex: 1.5;
+  flex-direction: row;
+  gap: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .tabbar a.active svg {
+  width: 21px;
+  height: 21px;
+}
+:root[data-ui='new'] .mini-bar {
+  bottom: calc(var(--safe-bottom) + 84px);
+  width: calc(100% - 32px);
+  max-width: 528px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--g-card);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+
+/* ---- Home */
+:root[data-ui='new'] .home-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 16px;
+}
+:root[data-ui='new'] .home-head .big-title {
+  flex: 1;
+  margin-left: 20px;
+}
+:root[data-ui='new'] .ring .track,
+:root[data-ui='new'] .ring .fill {
+  fill: none;
+  stroke-width: 9;
+}
+:root[data-ui='new'] .ring .track {
+  stroke: var(--g-soft);
+}
+:root[data-ui='new'] .ring .fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+:root[data-ui='new'] .ring text {
+  fill: var(--text);
+  font-weight: 800;
+  font-size: 20px;
+}
+:root[data-ui='new'] .week-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+:root[data-ui='new'] .week-card .grow {
+  flex: 1;
+  min-width: 0;
+}
+:root[data-ui='new'] .week-card .t {
+  font-weight: 800;
+  font-size: 16px;
+}
+:root[data-ui='new'] .week-card .s,
+:root[data-ui='new'] .history-card .s {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .week-card b,
+:root[data-ui='new'] .history-card b {
+  color: var(--text);
+  font-weight: 800;
+}
+:root[data-ui='new'] .week-card .days {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+:root[data-ui='new'] .week-card .days span {
+  flex: 1;
+  max-width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--g-soft);
+}
+:root[data-ui='new'] .week-card .days span.on {
+  background: var(--accent);
+}
+:root[data-ui='new'] .week-card .days span.today:not(.on) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+:root[data-ui='new'] .up-next {
+  background: var(--accent);
+  color: var(--on-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+:root[data-ui='new'] .up-next .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+:root[data-ui='new'] .up-next .k {
+  font-size: 13px;
+  opacity: 0.85;
+  font-weight: 600;
+}
+:root[data-ui='new'] .up-next .pill {
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--on-accent);
+  color: var(--accent);
+}
+:root[data-ui='new'] .up-next .name {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+:root[data-ui='new'] .up-next .exs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:root[data-ui='new'] .up-next .exs span {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on-accent) 16%, transparent);
+}
+:root[data-ui='new'] .up-next .row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+:root[data-ui='new'] .btn.on-accent {
+  background: var(--g-card);
+  color: var(--text);
+  font-weight: 800;
+}
+:root[data-ui='new'] .btn.on-accent.ghost {
+  background: color-mix(in srgb, var(--on-accent) 16%, transparent);
+  color: var(--on-accent);
+}
+:root[data-ui='new'] .history-card .top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-ui='new'] .history-card .name {
+  font-weight: 800;
+  font-size: 16px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-ui='new'] .history-card .date {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:root[data-ui='new'] .history-card .rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent-text);
+  font-weight: 800;
+}
+/* Workout cards elsewhere (profile) become cards too. */
+:root[data-ui='new'] .feed-card {
+  margin: 0 16px 12px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+
+/* ---- Workout tab */
+:root[data-ui='new'] .routine-card {
+  background: var(--g-card);
+  border-radius: 24px;
+  padding: 16px;
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .routine-card h3 {
+  font-weight: 800;
+}
+:root[data-ui='new'] .routine-card .week-pill {
+  background: var(--g-soft);
+}
+:root[data-ui='new'] .folder-head {
+  padding: 12px 20px 8px;
+  font-weight: 700;
+}
+
+/* ---- workout logging */
+:root[data-ui='new'] .stats-strip {
+  margin: 4px 16px 4px;
+  padding: 10px 22px;
+  justify-content: space-between;
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .stats-strip.sticky {
+  background: var(--g-card);
+}
+:root[data-ui='new'] .stats-strip .k {
+  font-weight: 600;
+  font-size: 11px;
+}
+:root[data-ui='new'] .stats-strip .v {
+  font-weight: 800;
+  font-size: 17px;
+}
+:root[data-ui='new'] .ex-block {
+  margin: 12px 16px 0;
+  padding: 14px 0 12px;
+  border-radius: 24px;
+  background: var(--g-card);
+  box-shadow: var(--g-shadow);
+}
+:root[data-ui='new'] .ex-block + .ex-block {
+  border-top: 0;
+}
+:root[data-ui='new'] .ex-block.superset::before {
+  left: 6px;
+}
+:root[data-ui='new'] .ex-name {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .set-head {
+  margin: 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+:root[data-ui='new'] .set-swipe {
+  margin: 3px 8px;
+  border-radius: 14px;
+}
+:root[data-ui='new'] .set-row {
+  height: 48px;
+  background: var(--g-card);
+  border-radius: 14px;
+}
+:root[data-ui='new'] .set-row.done {
+  background: var(--g-soft);
+}
+:root[data-ui='new'] .cell-input {
+  height: 36px;
+  border-radius: 12px;
+  background: var(--g-field);
+  font-weight: 700;
+}
+:root[data-ui='new'] .chk {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--bg-3);
+  color: var(--text-3);
+}
+:root[data-ui='new'] .chk.on {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+:root[data-ui='new'] .ex-block .add-set {
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-text);
+}
+
+/* ---- rest timer: a floating card */
+:root[data-ui='new'] .rest-bar {
+  bottom: calc(var(--safe-bottom) + 12px);
+  width: calc(100% - 24px);
+  max-width: 536px;
+  border: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  padding: 0 12px 10px;
+  background: var(--g-card);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+:root[data-ui='new'] .rest-bar .track {
+  margin: 0 -12px 10px;
+  height: 4px;
+}
+:root[data-ui='new'] .rest-bar .time {
+  font-weight: 800;
+}
+:root[data-ui='new'] .rest-bar .adj,
+:root[data-ui='new'] .rest-bar .skip {
+  border-radius: 999px;
+  font-weight: 800;
+}
+:root[data-ui='new'] .rest-bar .adj {
+  background: var(--g-field);
+}

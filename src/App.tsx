@@ -41,6 +41,13 @@ let resumed = false;
 
 const TAB_ROUTES = ['/', '/workout', '/discover', '/profile'];
 
+function useLook() {
+  const ui = useSettings((s) => s.ui);
+  useEffect(() => {
+    document.documentElement.dataset.ui = ui;
+  }, [ui]);
+}
+
 function useTheme() {
   const { theme, accent, bgLight, bgDark } = useSettings(useShallow((s) => ({ theme: s.theme, accent: s.accent, bgLight: s.bgLight, bgDark: s.bgDark })));
   useEffect(() => {
@@ -59,6 +66,7 @@ function useTheme() {
 
 export function App() {
   useTheme();
+  useLook();
   const { pathname } = useLocation();
   const active = useActive((s) => s.workout);
   const isTab = TAB_ROUTES.includes(pathname);

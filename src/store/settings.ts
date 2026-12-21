@@ -10,6 +10,8 @@ export type DistanceUnit = 'km' | 'mi';
 export type LengthUnit = 'cm' | 'in';
 export type VolumeUnit = 'ml' | 'floz';
 export type Theme = 'system' | 'light' | 'dark';
+/** The app's look: the new one, or the classic one people had before it (theirs to keep). */
+export type UiLook = 'new' | 'classic';
 
 export interface Settings {
   name: string;
@@ -24,6 +26,11 @@ export interface Settings {
   /** Water bottle presets (mL); null means the defaults for the volume unit. */
   waterBottles: WaterBottle[] | null;
   theme: Theme;
+  ui: UiLook;
+  /** Whether this account had the app before the new look, and so may switch back to the classic one. */
+  classicAllowed: boolean;
+  /** The classic look's invitation to try the new one was answered (on this device). */
+  newLookOffered: boolean;
   /** Accent color as #rrggbb; '' is the default wood. */
   accent: string;
   bgLight: string;
@@ -61,6 +68,10 @@ export const useSettings = create<Settings>()(
       // By where the device is (src/lib/region.ts); an account's own units replace these when it syncs.
       ...deviceUnitDefaults(),
       theme: 'system',
+      // New installs start on the new look; settings saved before it existed keep the classic one (migrate).
+      ui: 'new',
+      classicAllowed: false,
+      newLookOffered: false,
       accent: '',
       bgLight: 'warm',
       bgDark: 'espresso',
@@ -85,11 +96,13 @@ export const useSettings = create<Settings>()(
     }),
     {
       name: 'ironwood-settings',
-      version: 1,
+      version: 2,
       // v1 split body weight from lifting weight: keep showing body weight as before.
+      // v2 brought the new look: people who had the app before keep the classic one, and can switch.
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<Settings>;
         if (version < 1 && !s.bodyWeightUnit) s.bodyWeightUnit = s.weightUnit ?? deviceUnitDefaults().bodyWeightUnit;
+        if (version < 2) Object.assign(s, { ui: 'classic', classicAllowed: true });
         return s as Settings;
       },
     },
