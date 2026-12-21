@@ -232,10 +232,10 @@
   stroke-width: 9;
 }
 :root[data-ui='new'] .ring .track {
-  stroke: var(--g-soft-2);
+  stroke: var(--g-soft);
 }
 :root[data-ui='new'] .ring .fill {
-  stroke: var(--accent-2);
+  stroke: var(--accent);
   stroke-linecap: round;
 }
 :root[data-ui='new'] .ring text {
@@ -280,13 +280,13 @@
   max-width: 22px;
   height: 6px;
   border-radius: 3px;
-  background: var(--g-soft-2);
+  background: var(--g-soft);
 }
 :root[data-ui='new'] .week-card .days span.on {
-  background: var(--accent-2);
+  background: var(--accent);
 }
 :root[data-ui='new'] .week-card .days span.today:not(.on) {
-  box-shadow: inset 0 0 0 1.5px var(--accent-2);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 :root[data-ui='new'] .up-next {
   background: var(--accent);
@@ -453,7 +453,7 @@
   border-radius: 14px;
 }
 :root[data-ui='new'] .set-row.done {
-  background: var(--g-soft-2);
+  background: var(--g-soft);
 }
 :root[data-ui='new'] .cell-input {
   height: 36px;
@@ -470,9 +470,9 @@
   color: var(--text-3);
 }
 :root[data-ui='new'] .chk.on {
-  background: var(--accent-2);
+  background: var(--accent);
   box-shadow: none;
-  color: var(--on-accent-2);
+  color: var(--on-accent);
 }
 :root[data-ui='new'] .ex-block .add-set {
   background: transparent;
@@ -572,14 +572,14 @@
   height: 4px;
   margin: 2px 16px 8px;
   border-radius: 2px;
-  background: var(--g-soft-2);
+  background: var(--g-soft);
   overflow: hidden;
 }
 :root[data-ui='new'] .fc-progress span {
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--accent-2);
+  background: var(--accent);
 }
 :root[data-ui='new'] .fc-empty {
   padding: 4px 16px 10px;
@@ -639,7 +639,7 @@
 }
 
 :root[data-ui='new'] .rest-bar .fill {
-  background: var(--accent-2);
+  background: var(--accent);
 }
 
 /* ---- Profile (new look) */
@@ -673,7 +673,7 @@
 :root[data-ui='new'] .me-stats > div {
   padding: 10px 12px;
   border-radius: 16px;
-  background: var(--g-soft-2);
+  background: var(--g-field);
 }
 :root[data-ui='new'] .me-stats .v {
   font-size: 22px;
@@ -703,7 +703,7 @@
   padding: 10px 16px 12px;
 }
 :root[data-ui='new'] .chart-card .chart rect:not([fill='transparent']) {
-  fill: var(--accent-2);
+  fill: var(--accent);
 }
 :root[data-ui='new'] .seg {
   border-radius: 999px;
@@ -737,8 +737,8 @@
   width: 40px;
   height: 40px;
   border-radius: 14px;
-  background: var(--g-soft-2);
-  color: var(--accent-2-text);
+  background: var(--g-field);
+  color: var(--accent-text);
   display: flex;
   align-items: center;
   justify-content: center;

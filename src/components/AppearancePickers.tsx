@@ -17,7 +17,7 @@ export function AccentSheet({ open, onClose, secondary = false }: { open: boolea
 
   return (
     <Sheet open={open} onClose={onClose} title={secondary ? 'Secondary Accent' : 'Accent Color'}>
-      {secondary && <div className="sheet-sub">For progress, program weeks and finished sets.</div>}
+      {secondary && <div className="sheet-sub">For small highlights: program week labels and records.</div>}
       <div className="swatches">
         {secondary && (
           <button className={'swatch' + (value === '' ? ' on' : '')} onClick={() => pick('')}>
