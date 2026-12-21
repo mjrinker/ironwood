@@ -15,6 +15,7 @@ import { NorthSetup } from './pages/NorthSetup';
 import { MySupplements } from './pages/MySupplements';
 import { HealthSetup } from './pages/HealthSetup';
 import { GymEditor, Gyms } from './pages/Gyms';
+import { SharedLink } from './pages/SharedLink';
 import { ImportPack } from './pages/ImportPack';
 import { SplitBuilder } from './pages/SplitBuilder';
 import { RandomWorkout } from './pages/RandomWorkout';
@@ -116,6 +117,7 @@ export function App() {
         <Route path="/settings/supplements" element={<MySupplements />} />
         <Route path="/settings/gyms" element={<Gyms />} />
         <Route path="/import" element={<ImportPack />} />
+        <Route path="/share/:id" element={<SharedLink />} />
         <Route path="/connect" element={<Connect />} />
         <Route path="/discover" element={<Discover />} />
         <Route path="/discover/builder" element={<SplitBuilder />} />

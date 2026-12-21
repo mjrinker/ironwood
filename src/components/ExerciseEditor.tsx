@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { fieldsFor, weightHeader, type Field } from '../lib/fields';
 import { fmtClock, fmtRest, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, trimNum } from '../lib/format';
 import { midSuperset } from '../lib/rest';
+import { nextExerciseId } from '../lib/nextSet';
 import { newSet, newWorkoutExercise, nextSupersetId } from '../lib/ops';
 import { fmtSet, SET_TYPE_TAG } from '../lib/setfmt';
 import { bestOf, isCounted, matchPrevious, previousSets, recordKeysFor, setMetric, workingSetNumber } from '../lib/stats';
@@ -56,6 +57,36 @@ export function ExerciseEditor({
   // "Show only the next set": exercises opened to show all their sets, for this workout.
   const nextOnly = mode === 'log' && settings.nextSetOnly;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  // The exercise with the next set; the rest fold to their headers. After a set is logged the
+  // exercise stays a moment, then fades and the next one opens.
+  const liveNext = nextOnly ? nextExerciseId(exercises) : null;
+  const [current, setCurrent] = useState(liveNext);
+  const [exLeaving, setExLeaving] = useState(false);
+  const curExists = exercises.some((w) => w.id === current);
+  useEffect(() => {
+    if (!nextOnly || current === liveNext) return;
+    if (current == null || !curExists) return setCurrent(liveNext);
+    const out = setTimeout(() => setExLeaving(true), SET_HOLD_MS);
+    const swap = setTimeout(() => {
+      setExLeaving(false);
+      setCurrent(liveNext);
+      // The one just finished folds up, and the next one opens on its next set.
+      setExpanded((cur) => {
+        const next = new Set(cur);
+        next.delete(current);
+        if (liveNext) next.delete(liveNext);
+        return next;
+      });
+    }, SET_HOLD_MS + SET_OUT_MS);
+    return () => {
+      clearTimeout(out);
+      clearTimeout(swap);
+      setExLeaving(false);
+    };
+  }, [nextOnly, liveNext, current, curExists]);
+  useEffect(() => {
+    if (nextOnly) setCurrent(liveNext);
+  }, [nextOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleExpanded = (id: string) =>
     setExpanded((cur) => {
       const next = new Set(cur);
@@ -130,55 +161,90 @@ export function ExerciseEditor({
       {exercises.map((we) => {
         const ex = exMap.get(we.exerciseId);
         const ssIdx = we.supersetId != null ? ssOrder.indexOf(we.supersetId) : -1;
+        const isCurrent = nextOnly && we.id === current;
+        const open = expanded.has(we.id);
+        const folded = nextOnly && !isCurrent && !open;
         return (
           <section
             key={we.id}
-            className={'ex-block' + (ssIdx >= 0 ? ' superset' : '')}
+            className={'ex-block' + (ssIdx >= 0 ? ' superset' : '') + (folded ? ' folded' : '') + (isCurrent ? ' current' + (exLeaving ? ' leaving' : '') : '')}
             style={ssIdx >= 0 ? ({ '--ss': SS_COLORS[ssIdx % SS_COLORS.length] } as CSSProperties) : undefined}
           >
-            <div className="ex-head">
+            <div className="ex-head" onClick={folded ? () => toggleExpanded(we.id) : undefined}>
               <ExAvatar ex={ex} />
-              <button className="ex-name" onClick={() => ex && nav(`/exercise/${ex.id}`)}>
+              <button
+                className="ex-name"
+                onClick={(e) => {
+                  if (folded) return; // the header opens it
+                  e.stopPropagation();
+                  if (ex) nav(`/exercise/${ex.id}`);
+                }}
+                aria-expanded={nextOnly ? !folded : undefined}
+              >
                 {ssIdx >= 0 && <span className="ex-ss-label">Superset {String.fromCharCode(65 + ssIdx)}</span>}
                 {ex?.name ?? 'Unknown exercise'}
               </button>
-              <button className="nav-btn" onClick={() => exerciseMenu(we, ex)} aria-label="Exercise options">
+              <button
+                className="nav-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  exerciseMenu(we, ex);
+                }}
+                aria-label="Exercise options"
+              >
                 <Icon name="more" />
               </button>
             </div>
-            <AutoNotes value={we.notes} onChange={(notes) => mapEx(we.id, (w) => ({ ...w, notes }))} />
-            <button className="rest-link" onClick={() => setRestFor(we.id)}>
-              <Icon name="timer" size={18} />
-              Rest Timer: {midSuperset(we, exercises) ? (roundRest(we) != null ? fmtRest(roundRest(we)!) : 'Off until the round ends') : fmtRest(we.restSec)}
-            </button>
-            {ex && gym && showMachine(ex, gym) && <MachineLink gym={gym} ex={ex} kg={(we.sets.find((s) => !s.done && s.weight != null) ?? [...we.sets].reverse().find((s) => s.weight != null))?.weight} />}
-            {ex && (
-              <SetTable
-                we={we}
-                ex={ex}
-                mode={mode}
-                midSs={midSuperset(we, exercises)}
-                nextOnly={nextOnly ? !expanded.has(we.id) : undefined}
-                onToggleAll={() => toggleExpanded(we.id)}
-                history={history}
-                before={before}
-                onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
-                onCompleted={(sets, i) => {
-                  let nextList: WorkoutExercise[] = [];
-                  update((list) => (nextList = list.map((x) => (x.id === we.id ? { ...x, sets } : x))));
-                  onSetCompleted?.({ ...we, sets }, nextList, sets[i]);
-                }}
-              />
+            {!folded && (
+              <div className="ex-body">
+                <AutoNotes value={we.notes} onChange={(notes) => mapEx(we.id, (w) => ({ ...w, notes }))} />
+                <button className="rest-link" onClick={() => setRestFor(we.id)}>
+                  <Icon name="timer" size={18} />
+                  Rest Timer:{' '}
+                  {midSuperset(we, exercises) ? (roundRest(we) != null ? fmtRest(roundRest(we)!) : 'Off until the round ends') : fmtRest(we.restSec)}
+                </button>
+                {ex && gym && showMachine(ex, gym) && (
+                  <MachineLink
+                    gym={gym}
+                    ex={ex}
+                    kg={(we.sets.find((s) => !s.done && s.weight != null) ?? [...we.sets].reverse().find((s) => s.weight != null))?.weight}
+                  />
+                )}
+                {ex && (
+                  <SetTable
+                    we={we}
+                    ex={ex}
+                    mode={mode}
+                    midSs={midSuperset(we, exercises)}
+                    nextOnly={nextOnly ? isCurrent && !open : undefined}
+                    toggleLabel={nextOnly && !isCurrent ? 'Fold up' : undefined}
+                    onToggleAll={() => toggleExpanded(we.id)}
+                    history={history}
+                    before={before}
+                    onChange={(sets) => mapEx(we.id, (w) => ({ ...w, sets }))}
+                    onCompleted={(sets, i) => {
+                      let nextList: WorkoutExercise[] = [];
+                      update((list) => (nextList = list.map((x) => (x.id === we.id ? { ...x, sets } : x))));
+                      onSetCompleted?.({ ...we, sets }, nextList, sets[i]);
+                    }}
+                  />
+                )}
+                <button
+                  className="btn secondary sm add-set"
+                  onClick={() => mapEx(we.id, (w) => ({ ...w, sets: [...w.sets, { ...newSet(w.sets[w.sets.length - 1]), done: mode === 'edit' }] }))}
+                >
+                  <Icon name="plus" size={18} /> Add Set
+                </button>
+              </div>
             )}
-            <button
-              className="btn secondary sm add-set"
-              onClick={() => mapEx(we.id, (w) => ({ ...w, sets: [...w.sets, { ...newSet(w.sets[w.sets.length - 1]), done: mode === 'edit' }] }))}
-            >
-              <Icon name="plus" size={18} /> Add Set
-            </button>
           </section>
         );
       })}
+      {nextOnly && liveNext == null && current == null && exercises.some((we) => we.sets.length) && (
+        <div className="sets-done all">
+          <Icon name="check" size={18} stroke={2.6} /> Every set is done
+        </div>
+      )}
 
       <div className="pad" style={{ marginTop: 18 }}>
         <button className="btn primary" onClick={() => setPicker({ kind: 'add' })}>
@@ -282,9 +348,12 @@ export function RestPicker({
   defaultLabel?: string;
 }) {
   return (
-    <div className="picker-list" ref={(el) => {
+    <div
+      className="picker-list"
+      ref={(el) => {
         el?.querySelector('.on')?.scrollIntoView({ block: 'center' });
-      }}>
+      }}
+    >
       {onDefault && (
         <button className={value == null ? 'on' : ''} onClick={onDefault}>
           {defaultLabel ?? 'Default'}
@@ -327,6 +396,7 @@ function SetTable({
   onCompleted,
   midSs = false,
   nextOnly,
+  toggleLabel,
   onToggleAll,
 }: {
   we: WorkoutExercise;
@@ -340,6 +410,8 @@ function SetTable({
   onCompleted: (sets: WSet[], index: number) => void;
   /** Show only the next set to do (true), all sets of an exercise opened in that mode (false), or all sets (undefined). */
   nextOnly?: boolean;
+  /** The toggle's label when all sets show (default "Show next set only"). */
+  toggleLabel?: string;
   onToggleAll?: () => void;
 }) {
   const settings = useSettings();
@@ -352,6 +424,8 @@ function SetTable({
   useEffect(() => {
     if (!focus || shown === nextId) return;
     if (!shownDone) return setShown(nextId);
+    // The last set: it stays, and the workout moves on to the next exercise.
+    if (nextId == null) return;
     const out = setTimeout(() => setLeaving(true), SET_HOLD_MS);
     const swap = setTimeout(() => {
       setLeaving(false);
@@ -563,7 +637,15 @@ function SetTable({
               {
                 label: 'Myo-Reps',
                 icon: 'bolt' as const,
-                tag: <span className="muted">{myoOf(we.sets[i]) ? (myoOf(we.sets[i])!.kind === 'extra' ? `+${myoOf(we.sets[i])!.count} reps` : `${myoOf(we.sets[i])!.count} mini`) : 'None'}</span>,
+                tag: (
+                  <span className="muted">
+                    {myoOf(we.sets[i])
+                      ? myoOf(we.sets[i])!.kind === 'extra'
+                        ? `+${myoOf(we.sets[i])!.count} reps`
+                        : `${myoOf(we.sets[i])!.count} mini`
+                      : 'None'}
+                  </span>
+                ),
                 onClick: () => setMyoIdx(i),
               },
             ]
@@ -594,7 +676,7 @@ function SetTable({
       <div className="set-grid set-head" style={{ gridTemplateColumns: cols }}>
         <div>Set</div>
         <div className="prev">Previous</div>
-        {fields.map((f) => (
+        {fields.map((f) =>
           mode === 'routine' && f === 'reps' ? (
             <button key={f} className="head-pick" onClick={repsMenu}>
               {rangeMode ? 'Rep Range' : 'Reps'}
@@ -602,8 +684,8 @@ function SetTable({
             </button>
           ) : (
             <div key={f}>{label(f)}</div>
-          )
-        ))}
+          ),
+        )}
         {showCheck && (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <Icon name="check" size={16} stroke={2.6} />
@@ -616,102 +698,102 @@ function SetTable({
         const isPR = bests && s.done && s.type !== 'warmup' && bests.some(([k, v]) => setMetric(s, k) > v);
         return (
           <div key={s.id} className={focus ? 'set-one' + (leaving ? ' leaving' : '') : undefined}>
-          <SwipeRow onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
-            <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
-              <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
-                {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
-                {s.done && showCheck && <EffortBadge rpe={s.rpe} className="corner" />}
-              </button>
-              <button
-                className={'set-prev' + (p ? ' has' : '')}
-                onClick={() => {
-                  if (!p) return;
-                  const sets = we.sets.slice();
-                  sets[i] = { ...sets[i], weight: p.weight, reps: p.reps, distance: p.distance, duration: p.duration };
-                  onChange(sets);
-                }}
-              >
-                {p ? fmtSet(p, ex.type, settings) : '—'}
-              </button>
-              {fields.map((f) =>
-                f === 'reps' && rangeMode ? (
-                  <div key={f} className="range-box">
-                    <NumInput
-                      value={s.reps}
-                      decimals={false}
-                      placeholder="min"
-                      className="range-in"
-                      enterKeyHint="next"
-                      onEnter={focusNext}
-                      onChange={(v) => patchSet(i, (x) => ({ ...x, reps: v }))}
-                    />
-                    <span aria-hidden>–</span>
-                    <NumInput
-                      value={s.repsMax}
-                      decimals={false}
-                      placeholder="max"
-                      className="range-in"
-                      enterKeyHint="next"
-                      onEnter={focusNext}
-                      onChange={(v) =>
-                        patchSet(i, (x) => {
-                          const { repsMax: _m, ...rest } = x;
-                          return v == null ? rest : { ...rest, repsMax: v };
-                        })
-                      }
-                    />
-                  </div>
-                ) : (
-                  <FieldInput
-                    key={f}
-                    field={f}
-                    value={s[f]}
-                    placeholder={placeholderFor(s, p, f)}
-                    hint={
-                      f === 'weight' && ruleOf(s)
-                        ? loadLabel(ruleOf(s)!, settings.weightUnit)
-                        : f === 'reps' && s.target?.repsMax != null
-                          ? `${s.target.reps ?? '?'}–${s.target.repsMax}`
-                          : undefined
-                    }
-                    next={mode === 'routine'}
-                    onChange={(v) => setField(i, f, v)}
-                  />
-                ),
-              )}
-              {showCheck && (
-                <button className={'chk' + (s.done ? ' on' : '')} onClick={() => toggleDone(i)} aria-label="Complete set">
-                  <Icon name="check" size={18} stroke={2.8} />
+            <SwipeRow onDelete={() => onChange(we.sets.filter((x) => x.id !== s.id))}>
+              <div className={'set-grid set-row' + (s.done && showCheck ? ' done' : '')} style={{ gridTemplateColumns: cols }}>
+                <button className={'set-num ' + s.type} onClick={() => typeMenu(i)}>
+                  {s.type === 'normal' ? workingSetNumber(we.sets, i) : SET_TYPE_TAG[s.type]}
+                  {s.done && showCheck && <EffortBadge rpe={s.rpe} className="corner" />}
                 </button>
-              )}
-              {isPR && (
-                <span className="pr-dot">
-                  <Icon name="trophy" size={13} stroke={2.2} />
-                </span>
-              )}
-            </div>
-          </SwipeRow>
-          {ruleOf(s) && fields.includes('weight') && (
-            <button className="set-rule" onClick={() => setLoadIdx(i)} aria-label={`Weight rule for set ${i + 1}`}>
-              <Icon name={isRelative(ruleOf(s)) ? 'swap' : 'bolt'} size={14} />
-              {loadSentence(ruleOf(s)!, settings.weightUnit)}
-            </button>
-          )}
-          {myoOf(s) && mode === 'routine' && (
-            <button className="set-rule" onClick={() => setMyoIdx(i)} aria-label={`Myo-reps for set ${i + 1}`}>
-              <Icon name="bolt" size={14} />
-              {myoSentence(myoOf(s)!)}
-            </button>
-          )}
-          {mode !== 'routine' && (myoOf(s) || s.myoReps?.length) ? (
-            <MyoInputs set={s} rule={myoOf(s)} onChange={(myoReps) => patchSet(i, (x) => ({ ...x, myoReps }))} />
-          ) : null}
-          {s.rest != null && (
-            <button className="set-rest" onClick={() => setRestIdx(i)} aria-label={`Rest after set ${i + 1}`}>
-              <Icon name="timer" size={14} />
-              {s.rest ? `${fmtRest(s.rest)} rest` : 'No rest'}
-            </button>
-          )}
+                <button
+                  className={'set-prev' + (p ? ' has' : '')}
+                  onClick={() => {
+                    if (!p) return;
+                    const sets = we.sets.slice();
+                    sets[i] = { ...sets[i], weight: p.weight, reps: p.reps, distance: p.distance, duration: p.duration };
+                    onChange(sets);
+                  }}
+                >
+                  {p ? fmtSet(p, ex.type, settings) : '—'}
+                </button>
+                {fields.map((f) =>
+                  f === 'reps' && rangeMode ? (
+                    <div key={f} className="range-box">
+                      <NumInput
+                        value={s.reps}
+                        decimals={false}
+                        placeholder="min"
+                        className="range-in"
+                        enterKeyHint="next"
+                        onEnter={focusNext}
+                        onChange={(v) => patchSet(i, (x) => ({ ...x, reps: v }))}
+                      />
+                      <span aria-hidden>–</span>
+                      <NumInput
+                        value={s.repsMax}
+                        decimals={false}
+                        placeholder="max"
+                        className="range-in"
+                        enterKeyHint="next"
+                        onEnter={focusNext}
+                        onChange={(v) =>
+                          patchSet(i, (x) => {
+                            const { repsMax: _m, ...rest } = x;
+                            return v == null ? rest : { ...rest, repsMax: v };
+                          })
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <FieldInput
+                      key={f}
+                      field={f}
+                      value={s[f]}
+                      placeholder={placeholderFor(s, p, f)}
+                      hint={
+                        f === 'weight' && ruleOf(s)
+                          ? loadLabel(ruleOf(s)!, settings.weightUnit)
+                          : f === 'reps' && s.target?.repsMax != null
+                            ? `${s.target.reps ?? '?'}–${s.target.repsMax}`
+                            : undefined
+                      }
+                      next={mode === 'routine'}
+                      onChange={(v) => setField(i, f, v)}
+                    />
+                  ),
+                )}
+                {showCheck && (
+                  <button className={'chk' + (s.done ? ' on' : '')} onClick={() => toggleDone(i)} aria-label="Complete set">
+                    <Icon name="check" size={18} stroke={2.8} />
+                  </button>
+                )}
+                {isPR && (
+                  <span className="pr-dot">
+                    <Icon name="trophy" size={13} stroke={2.2} />
+                  </span>
+                )}
+              </div>
+            </SwipeRow>
+            {ruleOf(s) && fields.includes('weight') && (
+              <button className="set-rule" onClick={() => setLoadIdx(i)} aria-label={`Weight rule for set ${i + 1}`}>
+                <Icon name={isRelative(ruleOf(s)) ? 'swap' : 'bolt'} size={14} />
+                {loadSentence(ruleOf(s)!, settings.weightUnit)}
+              </button>
+            )}
+            {myoOf(s) && mode === 'routine' && (
+              <button className="set-rule" onClick={() => setMyoIdx(i)} aria-label={`Myo-reps for set ${i + 1}`}>
+                <Icon name="bolt" size={14} />
+                {myoSentence(myoOf(s)!)}
+              </button>
+            )}
+            {mode !== 'routine' && (myoOf(s) || s.myoReps?.length) ? (
+              <MyoInputs set={s} rule={myoOf(s)} onChange={(myoReps) => patchSet(i, (x) => ({ ...x, myoReps }))} />
+            ) : null}
+            {s.rest != null && (
+              <button className="set-rest" onClick={() => setRestIdx(i)} aria-label={`Rest after set ${i + 1}`}>
+                <Icon name="timer" size={14} />
+                {s.rest ? `${fmtRest(s.rest)} rest` : 'No rest'}
+              </button>
+            )}
           </div>
         );
       })}
@@ -722,7 +804,7 @@ function SetTable({
       )}
       {nextOnly !== undefined && we.sets.length > 1 && (
         <button className="sets-toggle" onClick={onToggleAll}>
-          {focus ? `Show all ${we.sets.length} sets${doneCount ? ` · ${doneCount} done` : ''}` : 'Show next set only'}
+          {focus ? `Show all ${we.sets.length} sets${doneCount ? ` · ${doneCount} done` : ''}` : (toggleLabel ?? 'Show next set only')}
           <Icon name={focus ? 'down' : 'up'} size={15} stroke={2.4} />
         </button>
       )}
@@ -732,15 +814,16 @@ function SetTable({
         )}
       </Sheet>
       {plateIdx != null && gym && (
-        <PlateSheet gym={gym} ex={ex} kg={we.sets[plateIdx]?.weight ?? suggested[plateIdx] ?? matchPrevious(prev, we.sets, plateIdx)?.weight} onClose={() => setPlateIdx(null)} />
+        <PlateSheet
+          gym={gym}
+          ex={ex}
+          kg={we.sets[plateIdx]?.weight ?? suggested[plateIdx] ?? matchPrevious(prev, we.sets, plateIdx)?.weight}
+          onClose={() => setPlateIdx(null)}
+        />
       )}
       <Sheet open={rangeIdx != null} onClose={() => setRangeIdx(null)} title="Rep Range">
         {rangeIdx != null && (
-          <RangePicker
-            min={we.sets[rangeIdx]?.reps}
-            max={we.sets[rangeIdx]?.repsMax}
-            onPick={(min, max, all) => setRange(rangeIdx, min, max, all)}
-          />
+          <RangePicker min={we.sets[rangeIdx]?.reps} max={we.sets[rangeIdx]?.repsMax} onPick={(min, max, all) => setRange(rangeIdx, min, max, all)} />
         )}
       </Sheet>
       <Sheet open={myoIdx != null} onClose={() => setMyoIdx(null)} title="Myo-Reps">
@@ -767,13 +850,28 @@ function SetTable({
 
 const clockIO = { format: fmtClock, parse: parseClock };
 
-function FieldInput({ field, value, placeholder, hint, next, onChange }: { field: Field; value: number | undefined; placeholder: number | undefined; hint?: string; next?: boolean; onChange: (v: number | undefined) => void }) {
+function FieldInput({
+  field,
+  value,
+  placeholder,
+  hint,
+  next,
+  onChange,
+}: {
+  field: Field;
+  value: number | undefined;
+  placeholder: number | undefined;
+  hint?: string;
+  next?: boolean;
+  onChange: (v: number | undefined) => void;
+}) {
   const { weightUnit, distanceUnit } = useSettings();
   // Routines: the keyboard's Next key (and Enter) moves on to the next box.
   const nx = next ? ({ enterKeyHint: 'next', onEnter: focusNext } as const) : {};
   if (field === 'duration')
     return <NumInput value={value} onChange={onChange} placeholder={placeholder != null ? fmtClock(placeholder) : '0:00'} clock={clockIO} {...nx} />;
-  if (field === 'reps') return <NumInput {...nx} value={value} onChange={onChange} decimals={false} placeholder={hint ?? (placeholder != null ? String(placeholder) : '0')} />;
+  if (field === 'reps')
+    return <NumInput {...nx} value={value} onChange={onChange} decimals={false} placeholder={hint ?? (placeholder != null ? String(placeholder) : '0')} />;
   const toD = field === 'weight' ? (v: number) => toDisplayWeight(v, weightUnit) : (v: number) => toDisplayDistance(v, distanceUnit);
   const fromD = field === 'weight' ? (v: number) => fromDisplayWeight(v, weightUnit) : (v: number) => fromDisplayDistance(v, distanceUnit);
   return (

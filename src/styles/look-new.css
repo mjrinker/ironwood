@@ -427,6 +427,10 @@
   background: var(--g-card);
   box-shadow: var(--g-shadow);
 }
+:root[data-ui='new'] .ex-block.folded {
+  margin-top: 8px;
+  padding: 10px 0;
+}
 :root[data-ui='new'] .ex-block + .ex-block {
   border-top: 0;
 }

@@ -944,6 +944,31 @@ textarea.field {
 .sets-done svg {
   color: var(--accent-text);
 }
+.ex-block.folded {
+  padding: 10px 0;
+}
+.ex-block.folded .ex-head {
+  cursor: pointer;
+}
+.ex-block.folded .ex-name {
+  color: var(--text-2);
+}
+.ex-block.current .ex-body {
+  animation: set-in 0.28s ease-out;
+}
+.ex-block.current.leaving .ex-body {
+  animation: set-out 0.25s ease-in forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ex-block.current .ex-body,
+  .ex-block.current.leaving .ex-body {
+    animation: none;
+  }
+}
+.sets-done.all {
+  padding: 18px 16px 6px;
+  font-size: 15px;
+}
 .sets-toggle {
   display: flex;
   align-items: center;
@@ -2993,4 +3018,26 @@ textarea.field.mono {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ---- share links */
+.share-url {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  font-size: 15px;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.share-url.wait {
+  color: var(--text-3);
+}
+.share-stop {
+  display: block;
+  margin: 16px auto 0;
+  padding: 6px 10px;
+  color: var(--red);
+  font-size: 14px;
+  font-weight: 600;
 }

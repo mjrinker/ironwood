@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { ShareLinkSheet, type ShareTarget } from '../components/ShareLink';
 import { useNavigate } from 'react-router-dom';
 import { DragList } from '../components/DragList';
 import { Icon } from '../components/Icon';
@@ -34,6 +35,7 @@ export function WorkoutTab() {
   const newLook = useNewLook();
   const [showArchived, setShowArchived] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [shareFor, setShareFor] = useState<ShareTarget | null>(null);
   const [rangeOffer, setRangeOffer] = useState<{ folder: Folder & { weeks: number }; items: RangeItem[] } | null>(null);
 
   /** Program progression just went on: find exercises (any routine, any week) on a single rep count. */
@@ -241,6 +243,7 @@ export function WorkoutTab() {
               ...(folders.length > 1 ? [{ label: 'Reorder Folders', icon: 'sort' as const, onClick: () => setReordering(true) }] : []),
               ...(routines.some((r) => r.folderId === f.id)
                 ? [
+                    { label: 'Share Link', icon: 'link' as const, onClick: () => setShareFor({ kind: 'folder', id: f.id, name: f.name, program: !!f.weeks }) },
                     { label: 'Share to Discover', icon: 'upload' as const, onClick: () => nav('/discover/publish?folder=' + f.id) },
                     {
                       label: 'Download Pack File',
@@ -322,6 +325,7 @@ export function WorkoutTab() {
               'Move to',
             ),
         },
+        { label: 'Share Link', icon: 'link', onClick: () => setShareFor({ kind: 'routine', id: r.id, name: r.name }) },
         { label: 'Share to Discover', icon: 'upload', onClick: () => nav('/discover/publish?routine=' + r.id) },
         {
           label: 'Delete Routine',
@@ -468,6 +472,7 @@ export function WorkoutTab() {
 
   const sheets = (
     <>
+      <ShareLinkSheet target={shareFor} onClose={() => setShareFor(null)} />
       <Sheet open={reordering} onClose={() => setReordering(false)} title="Reorder Folders">
         <DragList
           items={folders}

@@ -66,3 +66,24 @@ export function downloadPack(pack: Pack) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+/** Add a pack's routines on their own, outside any folder (a single shared routine). */
+export async function importLoose(plan: ImportPlan): Promise<Routine[]> {
+  const now = Date.now();
+  return db.transaction('rw', [db.routines, db.exercises], async () => {
+    if (plan.newExercises.length) await db.exercises.bulkAdd(plan.newExercises);
+    const order = await db.routines.count();
+    const routines: Routine[] = plan.routines.map((r, i) => ({
+      id: uid(),
+      name: r.name,
+      notes: r.notes,
+      folderId: null,
+      order: order + i,
+      exercises: r.exercises,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    await db.routines.bulkAdd(routines);
+    return routines;
+  });
+}
