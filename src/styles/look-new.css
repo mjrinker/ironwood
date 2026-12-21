@@ -720,14 +720,46 @@
 :root[data-ui='new'][data-theme='dark'] .seg button.on {
   background: var(--bg);
 }
-:root[data-ui='new'] .tiles.four {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+:root[data-ui='new'] .nav-card {
+  padding: 6px 0;
 }
-:root[data-ui='new'] .tiles.four .tile {
-  min-height: 0;
-  flex-direction: row;
+:root[data-ui='new'] .nav-row {
+  display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 10px 14px 10px 16px;
+}
+:root[data-ui='new'] .nav-row + .nav-row {
+  border-top: 0.5px solid var(--line);
+}
+:root[data-ui='new'] .nav-row .ic {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--g-soft-2);
+  color: var(--accent-2-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-ui='new'] .nav-row .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+:root[data-ui='new'] .nav-row .t {
+  font-weight: 800;
+  font-size: 16px;
+}
+:root[data-ui='new'] .nav-row .s {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-ui='new'] .nav-row .chev {
+  color: var(--text-3);
 }

@@ -1,10 +1,12 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
+import { db } from '../db';
 import { Link, useNavigate } from 'react-router-dom';
 import { BarChart } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { UserAvatar, WorkoutCard } from '../components/WorkoutCard';
 import { Seg } from '../components/ui';
-import { fmtDuration, fmtVolume, shortMonth, toDisplayWeight } from '../lib/format';
+import { fmtBodyWeight, fmtDuration, fmtVolume, shortMonth, toDisplayWeight } from '../lib/format';
 import { useNewLook } from '../lib/look';
 import { HistoryCard } from './HomeNew';
 import { useExerciseMap, useWorkouts } from '../lib/hooks';
@@ -24,6 +26,7 @@ export function Profile() {
   const [sel, setSel] = useState<number | null>(null);
   const [limit, setLimit] = useState(10);
   const newLook = useNewLook();
+  const latestWeight = useLiveQuery(async () => (await db.measurements.orderBy('date').reverse().toArray()).find((m) => m.values.weight != null), []);
 
   const weeks = useMemo(() => {
     const now = startOfWeek(Date.now(), settings.weekStartsMonday);
@@ -72,6 +75,10 @@ export function Profile() {
   if (newLook) {
     const total = workouts.reduce((a, w) => a + (w.end - w.start) / 1000, 0);
     const since = workouts.length ? new Date(workouts[workouts.length - 1].start) : null;
+    const trained = new Set(workouts.flatMap((w) => w.exerciseIds)).size;
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const thisMonth = workouts.filter((w) => w.start >= monthStart).length;
+    const lastWeight = latestWeight ? `${fmtBodyWeight(latestWeight.values.weight!, settings.bodyWeightUnit)} · ${new Date(latestWeight.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : null;
     return (
       <div className={'page profile-new' + (active ? ' has-mini' : '')} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
         <div className="home-head">
@@ -120,23 +127,24 @@ export function Profile() {
           {metricSeg}
         </div>
 
-        <div className="tiles four">
-          <Link className="tile" to="/profile/stats">
-            <Icon name="chart" size={22} />
-            Statistics
-          </Link>
-          <Link className="tile" to="/exercises">
-            <Icon name="dumbbell" size={22} />
-            Exercises
-          </Link>
-          <Link className="tile" to="/profile/measures">
-            <Icon name="ruler" size={22} />
-            Measures
-          </Link>
-          <Link className="tile" to="/profile/calendar">
-            <Icon name="calendar" size={22} />
-            Calendar
-          </Link>
+        <div className="g-card nav-card">
+          {[
+            { to: '/profile/stats', icon: 'chart' as const, t: 'Statistics', s: 'Muscles, records and trends' },
+            { to: '/exercises', icon: 'dumbbell' as const, t: 'Exercises', s: trained ? `${trained} trained so far` : 'Your exercise library' },
+            { to: '/profile/measures', icon: 'ruler' as const, t: 'Measures', s: lastWeight ?? 'Body weight and measurements' },
+            { to: '/profile/calendar', icon: 'calendar' as const, t: 'Calendar', s: `${thisMonth} workout${thisMonth === 1 ? '' : 's'} in ${new Date().toLocaleDateString(undefined, { month: 'long' })}` },
+          ].map((x) => (
+            <Link key={x.to} to={x.to} className="nav-row">
+              <span className="ic">
+                <Icon name={x.icon} size={20} />
+              </span>
+              <span className="grow">
+                <span className="t">{x.t}</span>
+                <span className="s">{x.s}</span>
+              </span>
+              <Icon name="right" size={18} className="chev" />
+            </Link>
+          ))}
         </div>
 
         <div className="g-section">Workouts</div>
