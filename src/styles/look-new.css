@@ -9,6 +9,7 @@
   --g-card: var(--bg);
   --g-field: var(--bg-2);
   --g-soft: color-mix(in srgb, var(--accent) 15%, var(--g-card));
+  --g-soft-2: color-mix(in srgb, var(--accent-2) 15%, var(--g-card));
   --g-ink: var(--text);
   --g-on-ink: var(--bg);
   --g-on-ink-2: color-mix(in srgb, var(--bg) 70%, var(--text));
@@ -122,8 +123,8 @@
 }
 :root[data-ui='new'] .week-pill,
 :root[data-ui='new'] .week-tag {
-  background: var(--g-soft);
-  color: var(--accent-text);
+  background: var(--g-soft-2);
+  color: var(--accent-2-text);
   font-weight: 700;
 }
 
@@ -231,10 +232,10 @@
   stroke-width: 9;
 }
 :root[data-ui='new'] .ring .track {
-  stroke: var(--g-soft);
+  stroke: var(--g-soft-2);
 }
 :root[data-ui='new'] .ring .fill {
-  stroke: var(--accent);
+  stroke: var(--accent-2);
   stroke-linecap: round;
 }
 :root[data-ui='new'] .ring text {
@@ -279,13 +280,13 @@
   max-width: 22px;
   height: 6px;
   border-radius: 3px;
-  background: var(--g-soft);
+  background: var(--g-soft-2);
 }
 :root[data-ui='new'] .week-card .days span.on {
-  background: var(--accent);
+  background: var(--accent-2);
 }
 :root[data-ui='new'] .week-card .days span.today:not(.on) {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-2);
 }
 :root[data-ui='new'] .up-next {
   background: var(--accent);
@@ -368,7 +369,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--accent-text);
+  color: var(--accent-2-text);
   font-weight: 800;
 }
 /* Workout cards elsewhere (profile) become cards too. */
@@ -391,7 +392,7 @@
   font-weight: 800;
 }
 :root[data-ui='new'] .routine-card .week-pill {
-  background: var(--g-soft);
+  background: var(--g-soft-2);
 }
 :root[data-ui='new'] .folder-head {
   padding: 12px 20px 8px;
@@ -452,7 +453,7 @@
   border-radius: 14px;
 }
 :root[data-ui='new'] .set-row.done {
-  background: var(--g-soft);
+  background: var(--g-soft-2);
 }
 :root[data-ui='new'] .cell-input {
   height: 36px;
@@ -469,9 +470,9 @@
   color: var(--text-3);
 }
 :root[data-ui='new'] .chk.on {
-  background: var(--accent);
+  background: var(--accent-2);
   box-shadow: none;
-  color: var(--on-accent);
+  color: var(--on-accent-2);
 }
 :root[data-ui='new'] .ex-block .add-set {
   background: transparent;
@@ -571,14 +572,14 @@
   height: 4px;
   margin: 2px 16px 8px;
   border-radius: 2px;
-  background: var(--g-soft);
+  background: var(--g-soft-2);
   overflow: hidden;
 }
 :root[data-ui='new'] .fc-progress span {
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--accent-2);
 }
 :root[data-ui='new'] .fc-empty {
   padding: 4px 16px 10px;
@@ -635,4 +636,8 @@
 }
 :root[data-ui='new'] .archived-list .folder-card {
   opacity: 0.85;
+}
+
+:root[data-ui='new'] .rest-bar .fill {
+  background: var(--accent-2);
 }

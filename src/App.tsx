@@ -49,19 +49,21 @@ function useLook() {
 }
 
 function useTheme() {
-  const { theme, accent, bgLight, bgDark } = useSettings(useShallow((s) => ({ theme: s.theme, accent: s.accent, bgLight: s.bgLight, bgDark: s.bgDark })));
+  const { theme, accent, accent2, bgLight, bgDark } = useSettings(
+    useShallow((s) => ({ theme: s.theme, accent: s.accent, accent2: s.accent2, bgLight: s.bgLight, bgDark: s.bgDark })),
+  );
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      const bg = applyAppearance(dark, accent, dark ? bgDark : bgLight);
+      const bg = applyAppearance(dark, accent, accent2, dark ? bgDark : bgLight);
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme, accent, bgLight, bgDark]);
+  }, [theme, accent, accent2, bgLight, bgDark]);
 }
 
 export function App() {

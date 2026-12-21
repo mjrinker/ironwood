@@ -6,7 +6,7 @@ const ok = (c: unknown, m: string) => { console.log(c ? 'ok  ' : 'FAIL', m); if 
 
 const good = {
   waterBottles: [{ ml: 532.3, name: 'Yeti' }, { ml: 236.6 }],
-  weightUnit: 'lbs', bodyWeightUnit: 'st', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', bgLight: 'sage', bgDark: 'navy',
+  weightUnit: 'lbs', bodyWeightUnit: 'st', distanceUnit: 'mi', lengthUnit: 'in', volumeUnit: 'floz', theme: 'dark', accent: '#3a7bd5', accent2: '#d9467a', bgLight: 'sage', bgDark: 'navy',
   defaultRest: 120, warmupRest: 0, askEffort: false, weekStartsMonday: false, showRpe: true, askIntake: false,
   increments: { lbs: { dumbbell: 2.5, plate: 2.5 }, kg: { barbell: 1 } },
   healthEnabled: true, healthAutoRun: false, healthWorkoutShortcut: 'Log Lift', healthMeasureShortcut: 'Log Body', bodyweightKg: 82.5,

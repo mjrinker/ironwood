@@ -33,6 +33,8 @@ export interface Settings {
   newLookOffered: boolean;
   /** Accent color as #rrggbb; '' is the default wood. */
   accent: string;
+  /** Secondary accent (progress, weeks, finished sets): #rrggbb, 'wood', or '' for the same as the accent. */
+  accent2: string;
   bgLight: string;
   bgDark: string;
   defaultRest: number;
@@ -73,6 +75,7 @@ export const useSettings = create<Settings>()(
       classicAllowed: false,
       newLookOffered: false,
       accent: '',
+      accent2: '',
       bgLight: 'warm',
       bgDark: 'espresso',
       defaultRest: 90,

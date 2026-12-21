@@ -54,6 +54,7 @@ export const ACCENTS: { name: string; hex: string }[] = [
 ];
 
 export function accentName(hex: string) {
+  if (hex === 'wood') return 'Wood';
   return ACCENTS.find((a) => a.hex.toLowerCase() === hex.toLowerCase())?.name ?? hex.toUpperCase();
 }
 
@@ -87,10 +88,12 @@ export function accentVars(dark: boolean, picked: string, bg: string) {
 }
 
 /** Applies the user's choices to <html>; returns the page background for the browser chrome. */
-export function applyAppearance(dark: boolean, accent: string, bgId: string) {
+export function applyAppearance(dark: boolean, accent: string, accent2: string, bgId: string) {
   const root = document.documentElement.style;
   const v = surfaces(dark, backgroundFor(dark, bgId));
   const a = accentVars(dark, accent, v.bg);
+  // The secondary accent: its own color, or the accent's ('wood' is the default wood).
+  const a2 = accent2 === '' ? a : accentVars(dark, accent2 === 'wood' ? '' : accent2, v.bg);
   const vars: Record<string, string> = {
     '--bg': v.bg,
     '--bg-2': v.bg2,
@@ -104,6 +107,9 @@ export function applyAppearance(dark: boolean, accent: string, bgId: string) {
     '--accent-text': a.accentText,
     '--accent-press': a.accentPress,
     '--on-accent': a.onAccent,
+    '--accent-2': a2.accent,
+    '--accent-2-text': a2.accentText,
+    '--on-accent-2': a2.onAccent,
   };
   for (const [k, val] of Object.entries(vars)) root.setProperty(k, val);
   return v.bg;

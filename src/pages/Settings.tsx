@@ -27,7 +27,7 @@ export function Settings() {
   const [restSheet, setRestSheet] = useState(false);
   const gym = useGym();
   const [warmSheet, setWarmSheet] = useState(false);
-  const [sheet, setSheet] = useState<'accent' | 'bg' | null>(null);
+  const [sheet, setSheet] = useState<'accent' | 'accent2' | 'bg' | null>(null);
   const session = useSync((x) => x.session);
 
   const north = useNorthView();
@@ -111,6 +111,7 @@ export function Settings() {
           choose<Theme>('Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], 'theme'),
         )}
         {row('Accent Color', accentName(s.accent), () => setSheet('accent'))}
+        {row('Secondary Accent', s.accent2 === '' ? 'Same' : accentName(s.accent2), () => setSheet('accent2'))}
         {row(
           'Background',
           `${backgroundFor(false, s.bgLight).name} · ${backgroundFor(true, s.bgDark).name}`,
@@ -242,6 +243,7 @@ export function Settings() {
       />
 
       <AccentSheet open={sheet === 'accent'} onClose={() => setSheet(null)} />
+      <AccentSheet secondary open={sheet === 'accent2'} onClose={() => setSheet(null)} />
       <BackgroundSheet open={sheet === 'bg'} onClose={() => setSheet(null)} />
       <Sheet open={warmSheet} onClose={() => setWarmSheet(false)} title="Warm-up Rest">
         <div className="sheet-sub">Rest after every warm-up set, whatever the exercise's rest timer is.</div>

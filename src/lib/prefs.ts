@@ -12,6 +12,7 @@ export const SYNCED_PREFS = [
   'volumeUnit',
   'theme',
   'accent',
+  'accent2',
   'bgLight',
   'bgDark',
   'defaultRest',
@@ -64,6 +65,7 @@ export function readPrefs(raw: unknown): Partial<SyncedPrefs> {
   if (oneOf(p.lengthUnit, ['cm', 'in'] as const)) out.lengthUnit = p.lengthUnit;
   if (oneOf(p.volumeUnit, ['ml', 'floz'] as const)) out.volumeUnit = p.volumeUnit;
   if (oneOf(p.theme, ['system', 'light', 'dark'] as const)) out.theme = p.theme;
+  if (p.accent2 === '' || p.accent2 === 'wood' || (typeof p.accent2 === 'string' && /^#[0-9a-f]{6}$/i.test(p.accent2))) out.accent2 = p.accent2;
   if (p.accent === '' || (typeof p.accent === 'string' && /^#[0-9a-f]{6}$/i.test(p.accent))) out.accent = p.accent;
   if (typeof p.bgLight === 'string' && /^[a-z]{1,20}$/.test(p.bgLight)) out.bgLight = p.bgLight;
   if (typeof p.bgDark === 'string' && /^[a-z]{1,20}$/.test(p.bgDark)) out.bgDark = p.bgDark;
