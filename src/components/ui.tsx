@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { Icon, type IconName } from './Icon';
 import { CREDITS, exerciseMedia } from '../data/exerciseMedia';
 import type { Exercise } from '../types';
+import { clockEntry } from '../lib/format';
 
 /* ---------------- Nav ---------------- */
 
@@ -218,12 +219,19 @@ export function NumInput({
         setRaw(fmt(value));
       }}
       onChange={(e) => {
+        if (clock) {
+          // Times fill from the right as you type, like a microwave; the colon is only for show.
+          const el = e.currentTarget;
+          const { text, sec } = clockEntry(el.value);
+          setRaw(text);
+          requestAnimationFrame(() => el.setSelectionRange(text.length, text.length));
+          return onChange(sec);
+        }
         let s = e.target.value;
-        if (clock) s = s.replace(/[^0-9:]/g, '');
-        else s = s.replace(decimals ? /[^0-9.,]/g : /[^0-9]/g, '');
+        s = s.replace(decimals ? /[^0-9.,]/g : /[^0-9]/g, '');
         setRaw(s);
         if (s.trim() === '') return onChange(undefined);
-        const n = clock ? clock.parse(s) : Number(s.replace(',', '.'));
+        const n = Number(s.replace(',', '.'));
         if (n != null && Number.isFinite(n)) onChange(n);
       }}
     />

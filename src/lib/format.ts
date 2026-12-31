@@ -132,6 +132,22 @@ export function parseNum(s: string): number | undefined {
 }
 
 /** "1:30" or "90" -> seconds */
+/**
+ * Microwave-style time entry: the digits typed fill from the right, the last two are seconds,
+ * the two before minutes, any before that hours ("2448" → 24:48). Anything but digits is ignored,
+ * so the colons are only for show. Returns the text to show and the seconds (undefined if empty).
+ */
+export function clockEntry(typed: string): { text: string; sec: number | undefined } {
+  const d = typed.replace(/\D/g, '').replace(/^0+/, '').slice(0, 6);
+  if (!d) return { text: '', sec: undefined };
+  const s = Number(d.slice(-2));
+  const m = Number(d.slice(-4, -2) || 0);
+  const h = Number(d.slice(0, -4) || 0);
+  const ss = d.slice(-2).padStart(2, '0');
+  const text = h ? `${h}:${d.slice(-4, -2)}:${ss}` : `${m}:${ss}`;
+  return { text, sec: h * 3600 + m * 60 + s };
+}
+
 export function parseClock(s: string): number | undefined {
   const t = s.trim();
   if (!t) return undefined;
